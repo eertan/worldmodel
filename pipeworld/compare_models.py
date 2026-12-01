@@ -3,7 +3,7 @@
     python -m pipeworld.compare_models results/neural_vs_tree.json [realistic]
 
 Part A fits both models on identical data (the tree agent's training set) and
-runs both through the same planner on the same later cases. Part B lets the
+runs both through the same prior-guided planner on the same later cases. Part B lets the
 neural model gather its own training rounds, as the tree model did.
 """
 
@@ -23,8 +23,9 @@ from .policies import Oracle, Runbook, run_episode
 from .robustness import paired
 from .world import REALISTIC, Knobs, World
 
-DEPTHS = (1, 2, 3)
-BEAM = 6
+DEPTHS = (1, 2, 3, 4)
+PRIOR_K = 3  # the search considers the 3 actions the policy prior rates most likely
+GATHER = pl.lookahead(2, prior_k=PRIOR_K)  # agent used to gather each model's own training rounds
 
 
 def latent_rollout_curve(model, data, horizons=(1, 2, 3, 4, 5), starts=4000, seed=0):
@@ -69,13 +70,14 @@ def evaluate(name, model, test, held, out):
     }
     log(f"{name}: result log loss {entry['result_log_loss']:.4f}")
     log("   k-step forecast, imagining results in between:", {k: round(v["model"], 3) for k, v in entry["imagined_rollout"].items()})
-    for depth in DEPTHS:
-        outcomes = pl.run_agent(test, model, pl.lookahead(depth, BEAM), batch=64)
+    runs = [("prior only", pl.follow_prior)] + [(f"look-ahead {d}", pl.lookahead(d, prior_k=PRIOR_K)) for d in DEPTHS]
+    for label, choose in runs:
+        outcomes = pl.run_agent(test, model, choose, batch=64)
         s = summarise(outcomes)
-        entry["policies"][f"look-ahead {depth}"] = s
-        out["per_case_success"][f"{name}, look-ahead {depth}"] = [int(o.success) for o in outcomes]
+        entry["policies"][label] = s
+        out["per_case_success"][f"{name}, {label}"] = [int(o.success) for o in outcomes]
         log(
-            f"   look-ahead {depth}: success {s['success']:.1%}  false {s['false_resolution']:.1%}  "
+            f"   {label}: success {s['success']:.1%}  false {s['false_resolution']:.1%}  "
             f"bad-esc {s['unnecessary_escalation']:.1%}  timeout {s['timeout']:.1%}  {s['minutes']:.0f} min"
         )
     out["models"][name] = entry
@@ -94,7 +96,7 @@ def main(path, knobs=Knobs(), seed=7):
         log(f"{name}: success {out['baselines'][name]['success']:.1%}")
 
     hidden = (bf.SOURCE, bf.KIND) if knobs.n_sources > 20 else ()  # identity hurts when habits keep changing
-    tree, data = train(scripted, rounds, quiet=True, hidden=hidden)
+    tree, data = train(scripted, rounds, quiet=True, hidden=hidden, choose=GATHER)
     log(f"training data: {len(data['action']):,} transitions gathered by the tree agent")
     evaluate("tree", tree, test, held, out)
     neural = NeuralModel(hidden).fit(data, log=log)
@@ -106,7 +108,7 @@ def main(path, knobs=Knobs(), seed=7):
     with open(path, "w") as f:
         json.dump(out, f)
 
-    own, own_data = train(scripted, rounds, quiet=True, make_model=lambda: NeuralModel(hidden))
+    own, own_data = train(scripted, rounds, quiet=True, make_model=lambda: NeuralModel(hidden), choose=GATHER)
     log(f"neural agent's own training data: {len(own_data['action']):,} transitions")
     evaluate("neural, own data", own, test, held, out)
 
@@ -116,8 +118,12 @@ def main(path, knobs=Knobs(), seed=7):
         for a, b in (
             ("neural, same data, look-ahead 3", "tree, look-ahead 3"),
             ("neural, own data, look-ahead 3", "tree, look-ahead 3"),
-            ("neural, own data, look-ahead 3", "neural, own data, look-ahead 2"),
-            ("neural, own data, look-ahead 2", "neural, own data, look-ahead 1"),
+            ("neural, own data, look-ahead 3", "neural, own data, prior only"),
+            ("neural, own data, look-ahead 3", "neural, own data, look-ahead 1"),
+            ("neural, own data, look-ahead 4", "neural, own data, look-ahead 3"),
+            ("tree, look-ahead 3", "tree, prior only"),
+            ("tree, look-ahead 3", "tree, look-ahead 1"),
+            ("tree, look-ahead 4", "tree, look-ahead 3"),
         )
     }
     for k, v in out["paired"].items():
