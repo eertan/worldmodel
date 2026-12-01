@@ -24,31 +24,57 @@ def stop_values(model, B, deadline):
     return close, escalate
 
 
-def q_values(model, B, depth, deadline):
-    """Expected utility of each action from each belief, shape (n, n_actions)."""
+LEAF_CHECKS_STOPPING = True
+
+
+def leaf_value(model, C, deadline):
+    """Value where the search ends: carry on as the data policies did, or stop now."""
+    if not LEAF_CHECKS_STOPPING:
+        return model.value(C)
+    return np.maximum(model.value(C), np.maximum(*stop_values(model, C, deadline)))
+
+
+def q_values(model, B, depth, deadline, beam=None):
+    """Expected utility of each action from each belief, shape (n, n_actions).
+
+    With `beam`, levels above the last expand only the `beam` most promising
+    actions per belief, ranked by a one-step look-ahead; the rest keep their
+    one-step estimate."""
     n = len(B)
-    Q = np.zeros((n, bf.N_ACT))
-    Q[:, Act.CLOSE_CASE], Q[:, Act.ESCALATE] = stop_values(model, B, deadline)
+    keep = None
+    if beam and depth > 1:
+        Q = q_values(model, B, 1, deadline)
+        working = Q[:, bf.WORKING]
+        cutoff = np.partition(working, -beam, axis=1)[:, -beam]
+        keep = Q >= cutoff[:, None]
+        Q[:, bf.WORKING] = np.where(keep[:, bf.WORKING], 0.0, working)
+    else:
+        Q = np.zeros((n, bf.N_ACT))
+        Q[:, Act.CLOSE_CASE], Q[:, Act.ESCALATE] = stop_values(model, B, deadline)
 
     children, owners = [], []  # imagined next beliefs, and (action, row indices, probabilities)
     for a in bf.WORKING:
-        P = model.result_proba(a, B)
+        active = np.arange(n) if keep is None else np.flatnonzero(keep[:, a])
+        if len(active) == 0:
+            continue
+        P = model.result_proba(a, B[active])
         P = np.where(P < MIN_BRANCH_PROB, 0.0, P)
         P /= P.sum(axis=1, keepdims=True)
         for r in range(P.shape[1]):
-            rows = np.flatnonzero(P[:, r])
-            if len(rows) == 0:
+            hit = np.flatnonzero(P[:, r])
+            if len(hit) == 0:
                 continue
+            rows = active[hit]
             nxt = B[rows].copy()
             bf.advance(nxt, a, r, model.minutes(a, r, nxt))
             children.append(nxt)
-            owners.append((a, rows, P[rows, r]))
+            owners.append((a, rows, P[hit, r]))
 
     C = np.concatenate(children)
     if depth <= 1:
-        V = np.maximum(model.value(C), np.maximum(*stop_values(model, C, deadline)))
+        V = leaf_value(model, C, deadline)
     else:
-        V = q_values(model, C, depth - 1, deadline).max(axis=1)
+        V = q_values(model, C, depth - 1, deadline, beam).max(axis=1)
     late = bf.out_of_time(C, deadline)
     V[late] = bf.U_TIMEOUT - bf.TIME_WEIGHT
     start = 0
@@ -58,11 +84,11 @@ def q_values(model, B, depth, deadline):
     return Q
 
 
-def lookahead(depth):
+def lookahead(depth, beam=None):
     def choose(model, B, deadline):
-        return q_values(model, B, depth, deadline).argmax(axis=1)
+        return q_values(model, B, depth, deadline, beam).argmax(axis=1)
 
-    choose.__name__ = f"lookahead_{depth}"
+    choose.__name__ = f"lookahead_{depth}" + (f"_beam{beam}" if beam else "")
     return choose
 
 

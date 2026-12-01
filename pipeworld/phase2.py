@@ -132,6 +132,24 @@ def pass_k(cases, play, k=4):
     return {"pass_1": float(np.mean(single)), f"pass_{k}": float(wins.mean()), "n": len(cases)}
 
 
+def train(scripted, agent_rounds, probe=None, rounds_log=None, quiet=False):
+    """Fit on scripted play, then repeatedly add the one-step agent's own play and refit."""
+    say = (lambda *a: None) if quiet else log
+    data = collect(scripted)
+    model = OutcomeModel().fit(data)
+    say(f"round 0: {len(data['action']):,} transitions from scripted policies")
+    for i, cases in enumerate(agent_rounds, 1):
+        if probe is not None:
+            s = summarise(pl.run_agent(probe, model, pl.lookahead(1)))
+            if rounds_log is not None:
+                rounds_log.append({"round": i - 1, "transitions": int(len(data["action"])), "lookahead_1_success": s["success"]})
+            say(f"  one-step look-ahead after round {i - 1}: success {s['success']:.1%}")
+        data = merge(data, collect_agent(cases, model, pl.lookahead(1), eps=0.2, seed=i, batch=256))
+        model = OutcomeModel().fit(data)
+        say(f"round {i}: {len(data['action']):,} transitions after adding the agent's own play")
+    return model, data
+
+
 def main(path=None):
     world = World(seed=7)
     scripted = world.cases(12000)
@@ -140,16 +158,7 @@ def main(path=None):
     test = world.cases(1500)
     res = {"policies": {}, "rounds": []}
 
-    data = collect(scripted)
-    model = OutcomeModel().fit(data)
-    log(f"round 0: {len(data['action']):,} transitions from scripted policies")
-    for i, cases in enumerate(agent_rounds, 1):
-        probe = summarise(pl.run_agent(test[:400], model, pl.lookahead(1)))
-        res["rounds"].append({"round": i - 1, "transitions": int(len(data["action"])), "lookahead_1_success": probe["success"]})
-        log(f"  one-step look-ahead after round {i - 1}: success {probe['success']:.1%}")
-        data = merge(data, collect_agent(cases, model, pl.lookahead(1), eps=0.2, seed=i))
-        model = OutcomeModel().fit(data)
-        log(f"round {i}: {len(data['action']):,} transitions after adding the agent's own play")
+    model, _ = train(scripted, agent_rounds, probe=test[:400], rounds_log=res["rounds"])
 
     held = collect(held_out, seed=99)
     res["result_log_loss"] = result_log_loss(model, held)
