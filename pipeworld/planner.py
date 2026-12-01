@@ -10,10 +10,12 @@ plans again.
 import numpy as np
 
 from . import belief as bf
-from .domain import MAX_STEPS, Act
+from .domain import DIAGNOSTICS, MAX_STEPS, Act
 from .episode import Episode, verify
 
 MIN_BRANCH_PROB = 0.02
+CERTAIN = 0.95  # set to None to let the planner take checks it can already predict
+DOMINATED = -9.0
 
 
 def stop_values(model, B, deadline):
@@ -58,6 +60,14 @@ def q_values(model, B, depth, deadline, beam=None):
         if len(active) == 0:
             continue
         P = model.result_proba(a, B[active])
+        if CERTAIN and a in DIAGNOSTICS:
+            # A check whose answer is already near-certain reveals nothing and, being
+            # a diagnostic, changes nothing: it is dominated by not taking it.
+            known = P.max(axis=1) > CERTAIN
+            Q[active[known], a] = DOMINATED
+            active, P = active[~known], P[~known]
+            if len(active) == 0:
+                continue
         P = np.where(P < MIN_BRANCH_PROB, 0.0, P)
         P /= P.sum(axis=1, keepdims=True)
         for r in range(P.shape[1]):

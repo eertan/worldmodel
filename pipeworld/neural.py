@@ -29,6 +29,10 @@ UNROLL = 5
 EPOCHS = 12
 BATCH = 1024
 
+COUNT_CLIP = 10
+# Final outcomes grouped by utility, for the categorical value head.
+OUTCOME_UTILITY = np.array([bf.U_FALSE_RESOLUTION, bf.U_TIMEOUT, bf.U_ESCALATED_UNNECESSARY, bf.U_RESOLVED], dtype=np.float32)
+
 N_RESULTS = np.array([len(bf.RESULTS[a]) for a in Act])
 R_MAX = int(N_RESULTS.max())
 LAST_OFFSET = np.concatenate([[0], np.cumsum(N_RESULTS + 1)[:-1]])  # per-action slot in the last-result table
@@ -49,7 +53,8 @@ class Net(nn.Module):
         self.transition = nn.Sequential(nn.Linear(LATENT + 33, 256), nn.GELU(), nn.Linear(256, LATENT))
         self.norm = nn.LayerNorm(LATENT)
         self.result_head = nn.Sequential(nn.Linear(LATENT, 256), nn.GELU(), nn.Linear(256, bf.N_ACT * R_MAX))
-        self.stop_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, 3))
+        # close logit, escalate logit, value, then 4 outcome-class logits and the time cost
+        self.stop_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, 8))
         self.q_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, bf.N_ACT))
         valid = torch.zeros(bf.N_ACT, R_MAX, dtype=torch.bool)
         for a in Act:
@@ -74,7 +79,7 @@ def _inputs(B):
     numeric = np.concatenate(
         [
             B[:, _NUMERIC] / _SCALE,
-            np.minimum(B[:, bf.COUNT], 5) / 5,
+            np.minimum(B[:, bf.COUNT], COUNT_CLIP) / COUNT_CLIP,
             B[:, bf.SINCE] / bf.NEVER,
             B[:, bf.N_FEATURES :],
         ],
@@ -85,9 +90,13 @@ def _inputs(B):
 
 
 class NeuralModel:
-    def __init__(self, hidden_features=(), seed=0, epochs=EPOCHS, unroll=UNROLL):
+    def __init__(self, hidden_features=(), seed=0, epochs=EPOCHS, unroll=UNROLL, categorical_value=True):
+        """With `categorical_value`, the value of carrying on is the expected
+        utility over predicted outcome classes minus a predicted time cost,
+        instead of a single regressed number."""
         self.hidden = list(hidden_features)
         self.seed, self.epochs, self.unroll = seed, epochs, unroll
+        self.categorical_value = categorical_value
 
     def _see(self, B):
         if not self.hidden:
@@ -123,6 +132,10 @@ class NeuralModel:
         t_close = torch.from_numpy(data["close_ok"][order].astype(np.float32))
         t_esc = torch.from_numpy(data["esc_ok"][order].astype(np.float32))
         t_ret = torch.from_numpy(ret.astype(np.float32))
+        # ret = utility of the outcome class minus a time cost in [0, TIME_WEIGHT]
+        cls = np.abs((ret[:, None] + bf.TIME_WEIGHT / 2) - OUTCOME_UTILITY[None, :]).argmin(axis=1)
+        t_cls = torch.from_numpy(cls.astype(np.int64))
+        t_cost = torch.from_numpy(((OUTCOME_UTILITY[cls] - ret) / bf.TIME_WEIGHT).astype(np.float32))
         t_on = torch.from_numpy(on_policy.astype(np.float32))
         t_multi = torch.from_numpy(N_RESULTS[action] > 1).float()
         # same_episode[k][t]: row t+k exists and belongs to the same episode as row t
@@ -158,6 +171,8 @@ class NeuralModel:
                         + (w * F.binary_cross_entropy_with_logits(stop[:, 0], t_close[rows], reduction="none")).sum()
                         + (w * F.binary_cross_entropy_with_logits(stop[:, 1], t_esc[rows], reduction="none")).sum()
                         + (w * on * (stop[:, 2] - t_ret[rows]) ** 2).sum()
+                        + (w * on * F.cross_entropy(stop[:, 3:7], t_cls[rows], reduction="none")).sum()
+                        + (w * on * (stop[:, 7] - t_cost[rows]) ** 2).sum()
                         + 0.5 * (w * on * (q - t_ret[rows]) ** 2).sum()
                     ) / norm
                     z = net.step(z, t_action[rows], t_pair[rows], t_hours[rows])
@@ -235,7 +250,11 @@ class NeuralModel:
         return torch.sigmoid(self._stop(X)[:, 1]).numpy().astype(np.float64)
 
     def value(self, X):
-        return self._stop(X)[:, 2].numpy().astype(np.float64)
+        stop = self._stop(X)
+        if not self.categorical_value:
+            return stop[:, 2].numpy().astype(np.float64)
+        expected = torch.softmax(stop[:, 3:7], dim=1) @ torch.from_numpy(OUTCOME_UTILITY)
+        return (expected - bf.TIME_WEIGHT * stop[:, 7].clamp(0, 1)).numpy().astype(np.float64)
 
     def q_direct(self, X):
         with torch.no_grad():
