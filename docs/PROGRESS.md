@@ -341,11 +341,93 @@ Two separate decisions, to keep them apart:
   and accepted. It becomes worthwhile if observations are made realistic (raw job logs, free-text
   notes), and could then be a second proof point.
 
+## Neural world model and a prior-guided planner
+
+### The neural model (`pipeworld/neural.py`)
+
+- An encoder maps the typed belief to a 128-dimensional latent. A learned transition moves the
+  latent forward given an action and its result. Heads read off: the result of each action,
+  whether closing or escalating now would be right, the value of carrying on, and a policy prior.
+- Training unrolls the transition five steps from each starting belief and applies every loss at
+  every step, so the heads are trained on latents the model rolled forward itself. A consistency
+  term pulls each rolled latent toward the encoding of the belief actually reached.
+- Same interface as the tree model. The planner was refactored to work on an abstract planning
+  state (the typed belief for the tree, the latent for the neural model).
+
+### First comparison: the neural model planned much worse
+
+Default world, 1,000 later cases, the original planner (`results/neural_vs_tree.json`):
+
+| Model | 1 step | 2 steps | 3 steps | Unnecessary escalation (3 steps) |
+|---|---|---|---|---|
+| Tree | 82.6% | 88.1% | 90.4% | 8.2% |
+| Neural, tree agent's data | 58.0% | 56.1% | 61.2% | 34.5% |
+| Neural, own data | 59.4% | 71.4% | 74.1% | 19.5% |
+
+What worked: the latent rollout is faithful. Rolling the latent five steps predicts results as
+well as re-encoding the real belief at each step (loss 0.354 against 0.374). One-step forecasts
+were slightly worse than the tree's (0.449 against 0.432).
+
+### Diagnosis: a planner weakness, not a prediction one
+
+My first hypothesis, miscalibrated stopping and value estimates, was wrong: on held-out data they
+are about as well calibrated as the tree's. The neural agent was looping on cheap actions
+(checking credentials 20 times running, for example) until time ran out, then escalating.
+
+- Cheap wasted steps cost almost nothing under the objective (a 2-minute check is about 0.001).
+- With many near-equal options, taking the highest estimate mostly picks estimation error.
+- The tree's sharper estimates masked this. Sharpening the neural value head barely helped
+  (59.5% to 64.5% at two steps) and deeper search made it worse, which is what a planner problem
+  looks like. The user called this correctly.
+
+### Planner changes
+
+1. **Predictable checks are ruled out.** A diagnostic whose result the model predicts with over
+   95% confidence reveals nothing and changes nothing, so it is dominated. Small gain.
+2. **Policy prior.** Both models learn which action a competent agent intends from each belief
+   (trained on the action the script or search chose, even where a random one was substituted).
+   The search considers only the prior's top 3 actions at every level, plus close and escalate.
+3. **Exploration while gathering data.** The agent that gathers training rounds adds 3 random
+   actions to the shortlist at each decision. Without this the prior trains on its own shortlist
+   and narrows: a run without it dropped the tree to 81.2% at three steps and the neural model's
+   own prior to 43.2% (`results/neural_vs_tree_prior.json` is that degraded run).
+
+### Results with the new planner
+
+Default world, seed 7, 1,000 later cases, prior top 3 (`results/gathering_experiment.txt`).
+Oracle 96.8%, runbook 75.1%.
+
+| Model and how its data was gathered | Prior only | 3 steps | 4 steps | False resolution (4 steps) | Steps per case |
+|---|---|---|---|---|---|
+| Tree, full-width one-step gathering | 76.6% | 93.0% | 92.9% | 1.3% | 8.6 |
+| Tree, exploring prior-guided gathering | 79.8% | 94.7% | 95.5% | 0.0% | 8.0 |
+| Neural, on that tree agent's data | 77.1% | 90.6% | 90.9% | 1.2% | 14.1 |
+| Neural, its own exploring gathering | 57.0% | 88.5% | 90.8% | 2.9% | 17.5 |
+
+- **The tree model with the new planner reaches 95.5%,** within about a point of the oracle, with
+  no false resolutions in 1,000 cases. Under the old planner it scored 89% to 90% here.
+- **The neural model reaches about 91%,** up from 61% to 74%.
+- **Search still does the work:** 13 to 34 points over following the prior alone.
+- **It is fast:** three-step search over 500 cases takes about 8 s (neural) or 25 s (tree).
+
+Open issues:
+
+- **The neural model is still 4 to 5 points behind the tree** and takes about twice as many steps
+  (14 to 17 against 8) and about 30 more minutes per case. Some dithering remains.
+- **One world, one training run per row.** Not yet repeated across seeds or in the realistic and
+  tight-deadline settings, where the old planner struggled.
+- **These numbers come from a one-off script,** saved as a text log. `compare_models.py` now uses
+  the same gathering recipe but has not been rerun, so there is no per-case file for this table.
+
+Process notes: one commit message ("Add exploration to prior-guided data gathering") claimed a
+change whose patch had failed to apply; the next commit corrects it. The three-way exact tie
+noted in the gate section did not recur.
+
 ## Next
 
-1. Build the neural world model with the same interface as the tree model, so the planner and
-   every comparison carry over. Train it on multi-step rollouts. (In progress: `pipeworld/neural.py`.)
-2. Compare it with the tree model on identical data, then rerun the gate on it.
-3. Close the gap to the oracle under time pressure and reduce unnecessary escalations.
+1. Repeat the new planner across seeds and in the realistic and tight-deadline settings, for both
+   models, with per-case results saved.
+2. Close the neural model's remaining gap: it still wastes steps.
+3. Rerun the memory gate on the new planner (agreed checkpoint; expected to look similar).
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.

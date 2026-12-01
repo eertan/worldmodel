@@ -1,0 +1,16 @@
+tree, full-width 1-step gathering 317214 203 s
+tree | gathered by full-width 1-step         prior only success 0.766 false 0.073 badesc 0.121 timeout 0.040 min 113 steps 8.2
+tree | gathered by full-width 1-step         3 steps    success 0.930 false 0.014 badesc 0.056 timeout 0.000 min 115 steps 8.3
+tree | gathered by full-width 1-step         4 steps    success 0.929 false 0.013 badesc 0.058 timeout 0.000 min 111 steps 8.6
+tree, exploring prior-guided gathering 290971 369 s
+tree | gathered by exploring prior search    prior only success 0.798 false 0.054 badesc 0.035 timeout 0.113 min 106 steps 8.7
+tree | gathered by exploring prior search    3 steps    success 0.947 false 0.001 badesc 0.050 timeout 0.002 min 115 steps 7.7
+tree | gathered by exploring prior search    4 steps    success 0.955 false 0.000 badesc 0.045 timeout 0.000 min 117 steps 8.0
+neural | tree-b data                         prior only success 0.771 false 0.058 badesc 0.038 timeout 0.133 min 105 steps 8.7
+neural | tree-b data                         3 steps    success 0.906 false 0.009 badesc 0.085 timeout 0.000 min 142 steps 13.5
+neural | tree-b data                         4 steps    success 0.909 false 0.012 badesc 0.078 timeout 0.001 min 139 steps 14.1
+neural own 339508 552 s
+neural | own data, exploring prior search    prior only success 0.570 false 0.035 badesc 0.051 timeout 0.344 min 124 steps 12.7
+neural | own data, exploring prior search    3 steps    success 0.885 false 0.042 badesc 0.073 timeout 0.000 min 152 steps 16.8
+neural | own data, exploring prior search    4 steps    success 0.908 false 0.029 badesc 0.063 timeout 0.000 min 151 steps 17.5
+done

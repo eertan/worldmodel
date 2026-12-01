@@ -25,7 +25,9 @@ from .world import REALISTIC, Knobs, World
 
 DEPTHS = (1, 2, 3, 4)
 PRIOR_K = 3  # the search considers the 3 actions the policy prior rates most likely
-GATHER = pl.lookahead(2, prior_k=PRIOR_K)  # agent used to gather each model's own training rounds
+# Agent used to gather each model's own training rounds. The three random extra actions per
+# decision matter: without them the prior trains on its own shortlist and narrows.
+GATHER = pl.lookahead(2, prior_k=PRIOR_K, explore=3)
 
 
 def latent_rollout_curve(model, data, horizons=(1, 2, 3, 4, 5), starts=4000, seed=0):

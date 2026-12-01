@@ -5,10 +5,12 @@ a world model with multi-step look-ahead and a graph-backed memory for agents in
 
 ## Status
 
-Phase 0 (the measurement environment) is done. Phase 2 has results: a tree-based outcome model
-with a branching planner solves 88% to 92% of held-out cases with three-step look-ahead, against
-72% to 81% for the scripted runbook, across seven simulated worlds. Memory is not built yet.
-Decisions, results and caveats are logged in [`docs/PROGRESS.md`](docs/PROGRESS.md).
+The simulator, two world models and a look-ahead planner are built. In the default simulated
+world, on 1,000 held-out cases, the tree-based model with the prior-guided planner solves 95.5% and
+the neural latent model about 91%, against 75% for a scripted runbook and 97% for an oracle that
+reads the hidden causes. Three tests found that memory of source habits would not improve
+decisions in this domain, so memory is not built here. Decisions, results and caveats are logged in
+[`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## `pipeworld`: the simulator
 
@@ -34,6 +36,9 @@ used to argue for a deployment.
 | `pipeworld/planner.py` | Branching look-ahead over the outcome model |
 | `pipeworld/phase2.py` | The phase 2 experiment |
 | `pipeworld/robustness.py` | The same comparison across world seeds and generator settings |
+| `pipeworld/neural.py` | Neural world model with a learned latent state, trained on multi-step rollouts |
+| `pipeworld/compare_models.py` | Tree model against neural model through the same planner |
+| `pipeworld/ablation.py`, `pipeworld/gate.py` | What knowledge of a source's habits is worth |
 
 Properties the later phases rely on:
 
@@ -64,7 +69,7 @@ python -m pipeworld.evaluate 4000
 python -m pipeworld.phase2 results/phase2_tree.json
 ```
 
-The phase 2 run takes about 16 minutes on four cores and needs `numpy` and `lightgbm`.
+The phase 2 run takes about 16 minutes on four cores and needs `numpy` and `lightgbm`. The neural model also needs `torch`.
 
 ## Baseline (4,000 cases, default settings)
 
