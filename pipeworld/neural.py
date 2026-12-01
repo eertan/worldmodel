@@ -30,6 +30,7 @@ EPOCHS = 12
 BATCH = 1024
 
 COUNT_CLIP = 10
+PER_ACTION = 5  # numeric input features per action
 # Final outcomes grouped by utility, for the categorical value head.
 OUTCOME_UTILITY = np.array([bf.U_FALSE_RESOLUTION, bf.U_TIMEOUT, bf.U_ESCALATED_UNNECESSARY, bf.U_RESOLVED], dtype=np.float32)
 
@@ -46,7 +47,7 @@ class Net(nn.Module):
         super().__init__()
         self.last_emb = nn.Embedding(int((N_RESULTS + 1).sum()), 8)
         self.source_emb = nn.Embedding(n_sources, 8)
-        n_in = len(_NUMERIC) + 2 * bf.N_ACT + n_extra + 8 * bf.N_ACT + 8
+        n_in = len(_NUMERIC) + PER_ACTION * bf.N_ACT + n_extra + 8 * bf.N_ACT + 8
         self.encoder = nn.Sequential(nn.Linear(n_in, 256), nn.GELU(), nn.Linear(256, LATENT), nn.LayerNorm(LATENT))
         self.act_emb = nn.Embedding(bf.N_ACT, 16)
         self.pair_emb = nn.Embedding(int(N_RESULTS.sum()), 16)
@@ -77,11 +78,17 @@ class Net(nn.Module):
 
 def _inputs(B):
     """Typed belief rows -> (numeric features, last-result indices, source index)."""
+    since = B[:, bf.SINCE]
     numeric = np.concatenate(
         [
             B[:, _NUMERIC] / _SCALE,
-            np.minimum(B[:, bf.COUNT], COUNT_CLIP) / COUNT_CLIP,
-            B[:, bf.SINCE] / bf.NEVER,
+            # Per action: how often, how long ago, and three flags that make
+            # "just did this" and "never did this" stand out.
+            np.log1p(np.minimum(B[:, bf.COUNT], COUNT_CLIP)) / np.log1p(COUNT_CLIP),
+            np.log1p(since) / np.log1p(bf.NEVER),
+            since == 0,
+            since <= 2,
+            since >= bf.NEVER,
             B[:, bf.N_FEATURES :],
         ],
         axis=1,
@@ -147,7 +154,7 @@ class NeuralModel:
             ok[: n - k] = episode[k:] == episode[: n - k]
             same.append(torch.from_numpy(ok))
 
-        self.net = net = Net(self.n_sources, numeric.shape[1] - len(_NUMERIC) - 2 * bf.N_ACT)
+        self.net = net = Net(self.n_sources, numeric.shape[1] - len(_NUMERIC) - PER_ACTION * bf.N_ACT)
         steps_per_epoch = (n + BATCH - 1) // BATCH
         opt = torch.optim.AdamW(net.parameters(), lr=2e-3, weight_decay=1e-4)
         sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=2e-3, total_steps=self.epochs * steps_per_epoch)
