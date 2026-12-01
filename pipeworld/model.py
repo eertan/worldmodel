@@ -32,9 +32,21 @@ def _train(X, y, objective, num_class=None, extra_categorical=()):
 
 
 class OutcomeModel:
+    def __init__(self, hidden_features=()):
+        """`hidden_features` are belief columns the model is not allowed to see,
+        for measuring what that information is worth."""
+        self.hidden = list(hidden_features)
+
+    def _see(self, B):
+        if not self.hidden:
+            return B
+        B = B.copy()
+        B[:, self.hidden] = 0
+        return B
+
     def fit(self, data):
-        B, action, result = data["B"], data["action"], data["result"]
-        self.n_sources = int(B[:, bf.SOURCE].max()) + 1
+        B, action, result = self._see(data["B"]), data["action"], data["result"]
+        self.n_sources = int(data["B"][:, bf.SOURCE].max()) + 1
         self.result_models, self.result_prior = {}, {}
         for a in bf.WORKING:
             k = len(bf.RESULTS[a])
@@ -84,6 +96,7 @@ class OutcomeModel:
         k = len(bf.RESULTS[a])
         if k == 1:
             return np.ones((len(B), 1))
+        B = self._see(B)
         model, present = self.result_models[a]
         P = np.zeros((len(B), k))
         if model is None:
@@ -96,19 +109,20 @@ class OutcomeModel:
         return P
 
     def minutes(self, a, r, B):
-        return self.minutes_table[a][r, B[:, bf.SOURCE].astype(int)]
+        return self.minutes_table[a][r, self._see(B)[:, bf.SOURCE].astype(int)]
 
     def p_close_ok(self, B):
-        return self.close_model.predict(B)
+        return self.close_model.predict(self._see(B))
 
     def p_escalate_ok(self, B):
-        return self.esc_model.predict(B)
+        return self.esc_model.predict(self._see(B))
 
     def value(self, B):
-        return self.value_model.predict(B)
+        return self.value_model.predict(self._see(B))
 
     def q_direct(self, B):
         """Model-free action values, shape (n, n_actions)."""
         n = len(B)
+        B = self._see(B)
         X = np.column_stack([np.repeat(B, bf.N_ACT, axis=0), np.tile(np.arange(bf.N_ACT), n)])
         return self.q_model.predict(X).reshape(n, bf.N_ACT)
