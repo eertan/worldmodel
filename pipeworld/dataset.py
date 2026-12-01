@@ -35,7 +35,7 @@ def _stop_labels(ep):
 
 def collect(cases, seed=0, mix=MIX, privileged=False):
     rng = random.Random(seed)
-    cols = {k: [] for k in ("B", "action", "result", "minutes", "close_ok", "esc_ok", "ret", "episode", "on_policy")}
+    cols = {k: [] for k in ("B", "action", "planned", "result", "minutes", "close_ok", "esc_ok", "ret", "episode", "on_policy")}
     weights = [m[2] for m in mix]
     for i, case in enumerate(cases):
         make, eps, _, on_policy = rng.choices(mix, weights)[0]
@@ -54,6 +54,7 @@ def collect(cases, seed=0, mix=MIX, privileged=False):
             r = bf.RESULT_INDEX[action][result]
             cols["B"].append(b.copy())
             cols["action"].append(int(action))
+            cols["planned"].append(int(pending))
             cols["result"].append(r)
             cols["minutes"].append(ep.clock - before)
             cols["close_ok"].append(close_ok)
@@ -75,7 +76,7 @@ def collect_agent(cases, model, choose, eps=0.2, seed=0, batch=64, privileged=Fa
     with a random action substituted with probability `eps`. Adding the agent's
     own play to the training data covers the situations it actually reaches."""
     rng = random.Random(seed)
-    cols = {k: [] for k in ("B", "action", "result", "minutes", "close_ok", "esc_ok", "ret", "episode", "on_policy")}
+    cols = {k: [] for k in ("B", "action", "planned", "result", "minutes", "close_ok", "esc_ok", "ret", "episode", "on_policy")}
     for lo in range(0, len(cases), batch):
         live, rows_of = {}, {}
         for i in range(lo, min(lo + batch, len(cases))):
@@ -95,6 +96,7 @@ def collect_agent(cases, model, choose, eps=0.2, seed=0, batch=64, privileged=Fa
                 rows_of[i].append(len(cols["B"]))
                 cols["B"].append(b.copy())
                 cols["action"].append(int(action))
+                cols["planned"].append(int(a))
                 cols["result"].append(r)
                 cols["minutes"].append(ep.clock - before)
                 cols["close_ok"].append(close_ok)

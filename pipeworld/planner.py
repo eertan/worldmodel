@@ -36,15 +36,24 @@ def leaf_value(model, C, deadline):
     return np.maximum(model.value(C), np.maximum(*stop_values(model, C, deadline)))
 
 
-def q_values(model, B, depth, deadline, beam=None):
+def q_values(model, B, depth, deadline, beam=None, prior_k=None):
     """Expected utility of each action from each belief, shape (n, n_actions).
 
-    With `beam`, levels above the last expand only the `beam` most promising
-    actions per belief, ranked by a one-step look-ahead; the rest keep their
-    one-step estimate."""
+    With `prior_k`, every level considers only the `prior_k` actions the
+    model's policy prior rates most likely for a competent agent, plus closing
+    and escalating; all other actions are ruled out. With `beam` instead,
+    levels above the last expand only the `beam` most promising actions ranked
+    by a one-step look-ahead; the rest keep their one-step estimate."""
     n = len(B)
     keep = None
-    if beam and depth > 1:
+    if prior_k:
+        pi = model.prior(B)
+        cutoff = np.partition(pi[:, bf.WORKING], -prior_k, axis=1)[:, -prior_k]
+        keep = pi >= cutoff[:, None]
+        Q = np.zeros((n, bf.N_ACT))
+        Q[:, Act.CLOSE_CASE], Q[:, Act.ESCALATE] = stop_values(model, B, deadline)
+        Q[:, bf.WORKING] = np.where(keep[:, bf.WORKING], 0.0, DOMINATED)
+    elif beam and depth > 1:
         Q = q_values(model, B, 1, deadline)
         working = Q[:, bf.WORKING]
         cutoff = np.partition(working, -beam, axis=1)[:, -beam]
@@ -82,7 +91,7 @@ def q_values(model, B, depth, deadline, beam=None):
     if depth <= 1:
         V = leaf_value(model, C, deadline)
     else:
-        V = q_values(model, C, depth - 1, deadline, beam).max(axis=1)
+        V = q_values(model, C, depth - 1, deadline, beam, prior_k).max(axis=1)
     late = (model.clock(C) > deadline) | (model.steps(C) >= MAX_STEPS)
     V[late] = bf.U_TIMEOUT - bf.TIME_WEIGHT
     start = 0
@@ -92,12 +101,17 @@ def q_values(model, B, depth, deadline, beam=None):
     return Q
 
 
-def lookahead(depth, beam=None):
+def lookahead(depth, beam=None, prior_k=None):
     def choose(model, B, deadline):
-        return q_values(model, model.start(B), depth, deadline, beam).argmax(axis=1)
+        return q_values(model, model.start(B), depth, deadline, beam, prior_k).argmax(axis=1)
 
-    choose.__name__ = f"lookahead_{depth}" + (f"_beam{beam}" if beam else "")
+    choose.__name__ = f"lookahead_{depth}" + (f"_beam{beam}" if beam else "") + (f"_prior{prior_k}" if prior_k else "")
     return choose
+
+
+def follow_prior(model, B, deadline):
+    """No search: take the action the policy prior rates most likely."""
+    return model.prior(model.start(B)).argmax(axis=1)
 
 
 def direct(model, B, deadline):

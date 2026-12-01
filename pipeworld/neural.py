@@ -56,6 +56,7 @@ class Net(nn.Module):
         # close logit, escalate logit, value, then 4 outcome-class logits and the time cost
         self.stop_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, 8))
         self.q_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, bf.N_ACT))
+        self.policy_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, bf.N_ACT))
         valid = torch.zeros(bf.N_ACT, R_MAX, dtype=torch.bool)
         for a in Act:
             valid[a, : N_RESULTS[a]] = True
@@ -127,6 +128,7 @@ class NeuralModel:
         numeric, last, source = (torch.from_numpy(x) for x in _inputs(B))
         t_action = torch.from_numpy(action.astype(np.int64))
         t_result = torch.from_numpy(result.astype(np.int64))
+        t_planned = torch.from_numpy(data["planned"][order].astype(np.int64))
         t_pair = torch.from_numpy((PAIR_OFFSET[action] + result).astype(np.int64))
         t_hours = torch.from_numpy((minutes / 60).astype(np.float32))
         t_close = torch.from_numpy(data["close_ok"][order].astype(np.float32))
@@ -174,6 +176,7 @@ class NeuralModel:
                         + (w * on * F.cross_entropy(stop[:, 3:7], t_cls[rows], reduction="none")).sum()
                         + (w * on * (stop[:, 7] - t_cost[rows]) ** 2).sum()
                         + 0.5 * (w * on * (q - t_ret[rows]) ** 2).sum()
+                        + (w * on * F.cross_entropy(net.policy_head(z), t_planned[rows], reduction="none")).sum()
                     ) / norm
                     z = net.step(z, t_action[rows], t_pair[rows], t_hours[rows])
                     nxt = (t + k + 1).clamp(max=n - 1)
@@ -255,6 +258,11 @@ class NeuralModel:
             return stop[:, 2].numpy().astype(np.float64)
         expected = torch.softmax(stop[:, 3:7], dim=1) @ torch.from_numpy(OUTCOME_UTILITY)
         return (expected - bf.TIME_WEIGHT * stop[:, 7].clamp(0, 1)).numpy().astype(np.float64)
+
+    def prior(self, X):
+        """Probability that a competent agent intends each action here."""
+        with torch.no_grad():
+            return torch.softmax(self.net.policy_head(self._z(X)), dim=1).numpy().astype(np.float64)
 
     def q_direct(self, X):
         with torch.no_grad():

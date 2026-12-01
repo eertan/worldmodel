@@ -92,7 +92,12 @@ class OutcomeModel:
         XA = np.column_stack([B[on], action[on]])
         self.q_model = _train(XA, data["ret"][on], "regression", extra_categorical=[B.shape[1]])
         self.minutes_table = fit_minutes(B, action, result, data["minutes"], self.n_sources)
+        # Which action a competent agent intends from each belief.
+        self.prior_model = _train(B[on], data["planned"][on], "multiclass", bf.N_ACT)
         return self
+
+    def prior(self, B):
+        return self.prior_model.predict(self._see(B))
 
     # For the tree model a planning state is simply the typed belief.
 
