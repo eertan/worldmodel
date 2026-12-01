@@ -229,14 +229,29 @@ almost nothing for memory to recover. Building phase 3 on it would produce a nul
 says nothing about the hypothesis. A decision is needed on how to proceed (see chat log /
 next entry).
 
+## Course correction: the tree model was a first stage, not the destination
+
+The agreed plan was a tree model as a short first stage, then a deep model, because the aim is a
+proper world model with multi-step look-ahead. The tree stage ran longer than planned (robustness
+sweep, ablation, gate), and the "next" list had the neural model last. That order was wrong and
+is corrected below. The tree model's job is done: it showed the simulator is learnable, that
+look-ahead works, and how forecasts hold up with depth. It stays as the baseline the neural model
+must match or beat.
+
+Two separate decisions, to keep them apart:
+
+- **Deep model: agreed, and next.** A small neural network over typed state and action, trained on
+  multi-step rollouts of its own predictions.
+- **JEPA-style training objective: deferred.** Advised against for the current tidy typed inputs
+  and accepted. It becomes worthwhile if observations are made realistic (raw job logs, free-text
+  notes), and could then be a second proof point.
+
 ## Next
 
-1. Measure what source-specific knowledge is worth before building memory: retrain without the
-   source and calendar-context features and compare. That difference is the most that episodic
-   memory could recover. If it is small, change the simulator (stronger or faster-changing source
-   habits) or the question, and say so.
-2. Phase 3: episodic memory and recall, with per-record track records logged from the first run.
-3. Reduce unnecessary escalations and time per case, which are what separate the planner from
-   the oracle.
-4. Add a stronger model-free comparison.
-5. Replace the tree model with a small neural model trained on multi-step rollouts.
+1. Finish the memory gate in the realistic regime (in progress; first run confounded, see chat).
+2. Build the neural world model with the same interface as the tree model, so the planner and
+   every comparison carry over. Train it on multi-step rollouts.
+3. Phase 3 on the neural model: episodic memory and recall, with per-record track records logged
+   from the first run.
+4. Reduce unnecessary escalations and time per case, which separate the planner from the oracle.
+5. LLM baseline (deferred by decision), and a stronger model-free comparison.
