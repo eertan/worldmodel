@@ -36,20 +36,27 @@ def leaf_value(model, C, deadline):
     return np.maximum(model.value(C), np.maximum(*stop_values(model, C, deadline)))
 
 
-def q_values(model, B, depth, deadline, beam=None, prior_k=None):
+def q_values(model, B, depth, deadline, beam=None, prior_k=None, explore=0, rng=None):
     """Expected utility of each action from each belief, shape (n, n_actions).
 
     With `prior_k`, every level considers only the `prior_k` actions the
     model's policy prior rates most likely for a competent agent, plus closing
     and escalating; all other actions are ruled out. With `beam` instead,
     levels above the last expand only the `beam` most promising actions ranked
-    by a one-step look-ahead; the rest keep their one-step estimate."""
+    by a one-step look-ahead; the rest keep their one-step estimate.
+
+    `explore` adds that many randomly chosen actions to the prior's shortlist
+    at the first level only. It is for gathering training data: without it the
+    prior is trained on choices made from its own shortlist and narrows."""
     n = len(B)
     keep = None
     if prior_k:
         pi = model.prior(B)
         cutoff = np.partition(pi[:, bf.WORKING], -prior_k, axis=1)[:, -prior_k]
         keep = pi >= cutoff[:, None]
+        if explore:
+            extra = np.asarray(bf.WORKING)[rng.random((n, len(bf.WORKING))).argsort(axis=1)[:, :explore]]
+            keep[np.arange(n)[:, None], extra] = True
         Q = np.zeros((n, bf.N_ACT))
         Q[:, Act.CLOSE_CASE], Q[:, Act.ESCALATE] = stop_values(model, B, deadline)
         Q[:, bf.WORKING] = np.where(keep[:, bf.WORKING], 0.0, DOMINATED)
@@ -87,6 +94,8 @@ def q_values(model, B, depth, deadline, beam=None, prior_k=None):
             children.append(model.step(B[rows], a, r))
             owners.append((a, rows, P[hit, r]))
 
+    if not children:
+        return Q
     C = np.concatenate(children)
     if depth <= 1:
         V = leaf_value(model, C, deadline)
@@ -101,9 +110,11 @@ def q_values(model, B, depth, deadline, beam=None, prior_k=None):
     return Q
 
 
-def lookahead(depth, beam=None, prior_k=None):
+def lookahead(depth, beam=None, prior_k=None, explore=0, seed=0):
+    rng = np.random.default_rng(seed)
+
     def choose(model, B, deadline):
-        return q_values(model, model.start(B), depth, deadline, beam, prior_k).argmax(axis=1)
+        return q_values(model, model.start(B), depth, deadline, beam, prior_k, explore, rng).argmax(axis=1)
 
     choose.__name__ = f"lookahead_{depth}" + (f"_beam{beam}" if beam else "") + (f"_prior{prior_k}" if prior_k else "")
     return choose
