@@ -194,6 +194,41 @@ What it does not establish, and one result that went against expectation:
   3-hour deadline against 2% to 3% for the runbook.
 - **Still no strong model-free comparison,** and still one training run per world.
 
+## Gate before memory: what is source-specific knowledge worth?
+
+Question: memory's job is to carry knowledge about particular sources and situations. How much
+does the agent lose without that knowledge? (`pipeworld/ablation.py`, `results/ablation.json`.)
+
+In two worlds, three models were fitted on identical training data and run with three-step
+look-ahead on the same 1,000 later cases.
+
+| World | Model can see | Success | Result log loss | Full minus this, points |
+|---|---|---|---|---|
+| Default, seed 7 | Everything | 89.4% | 0.4325 | |
+| | Not the source | 85.8% | 0.4437 | +3.6 ± 1.0 |
+| | Not the source or calendar context | 89.1% | 0.4449 | +0.3 ± 0.9 |
+| Many recurring exceptions | Everything | 88.2% | 0.4174 | |
+| | Not the source | 87.3% | 0.4340 | +0.9 ± 0.8 |
+| | Not the source or calendar context | 86.8% | 0.4370 | +1.4 ± 1.0 |
+
+Finding: **source and context knowledge is worth little here, roughly 0 to 3 points of success.**
+Forecasts get about 3% to 5% worse without it, mostly for resend requests, file-integrity checks
+and schema inspection, but that barely changes decisions.
+
+- The default-world numbers are not monotonic (hiding more hurt less), so differences between
+  model fits are about as large as the effect. The standard errors cover case-to-case variation
+  only, not variation between fits.
+- Likely reason: within a case, a few cheap diagnostics reveal the cause directly, so knowing a
+  source's habits in advance mainly changes the order of checks.
+- The setup is also unrealistically generous to a model without memory: 6 sources and 30,000
+  training cases is about 5,000 incidents per source, where a real team sees a few a week across
+  dozens of feeds.
+
+Consequence: as configured, this simulator cannot show a benefit from memory, because there is
+almost nothing for memory to recover. Building phase 3 on it would produce a null result that
+says nothing about the hypothesis. A decision is needed on how to proceed (see chat log /
+next entry).
+
 ## Next
 
 1. Measure what source-specific knowledge is worth before building memory: retrain without the
