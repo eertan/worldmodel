@@ -1,0 +1,128 @@
+# Learning What to Do and What to Remember
+## Research proposal: world models, planning, and graph memory for narrow-domain agents
+
+*December 2026 · Research design, not an implementation or a claim of demonstrated performance*
+
+### Abstract
+
+A narrow-domain agent often has to decide whether to gather evidence, act, wait, or escalate. The best next action is not necessarily the one a human took on the most similar case. It depends on what that action would reveal or change now, and what options would remain afterward. This proposal combines an action-conditioned world model, a branching planner, and three kinds of graph-backed memory: semantic, procedural, and episodic. The central hypothesis is that **a world model’s prediction errors and a planner’s decision trace can help a separate memory policy choose which experiences to retain, improving future decisions under a fixed memory budget**. The project first establishes what prediction, planning, and recall each contribute; it then tests whether the feedback loop adds value over a simpler memory writer and a strong LLM agent with equivalent information.
+
+## 1. Scope and research questions
+
+Start in domains with a bounded vocabulary of parameterized actions, incomplete observations, verifiable goals, and recurring cases whose dynamics can change. The goal is to transfer the **architecture and training recipe**, not to assume one trained model transfers unchanged. A domain specifies its concepts, tools, constraints, and success criteria. It can supply known transitions exactly and leave uncertain outcomes for the model to learn.
+
+Potential domains include resolving exceptions in scheduled workflows, coordinating service appointments under availability and approval constraints, and recovering from fulfillment or inventory discrepancies. A scheduled-report issue is used below because it makes the difference between gathering information and changing the world easy to see. A second domain with a different action structure should test whether the design is more than a customized resolver.
+
+1. **Representation:** Which features and relationships must a compact representation preserve for decisions, and do learned graph representations add value beyond typed features?
+2. **Planning:** Does short, branching lookahead improve decisions over direct action selection using the same evidence? Does it beat or complement an LLM planner?
+3. **Recall:** Does state-and-action-conditioned retrieval help more than graph traversal and similarity alone?
+4. **Retention:** Does a learned writer beat a simple retention rule at the same budget? Does giving it world-model and planner signals improve it further?
+
+## 2. Proposed architecture
+
+```text
+Current observations + case history  →  belief/state encoder
+                                        ↓
+Domain graph + permitted actions     →  action-conditioned memory reader
+                                        ↓
+                                 outcome predictions
+                                        ↓
+                                 branching planner
+                                        ↓
+                          policy gate → action → observation + verification
+                                                       ↓
+ Forecasts and errors + planner trace + verified episode
+                           → separate memory decision model → validated graph update
+                                                       ↓
+                                        future recall and planning
+```
+
+### State, actions, and predictions
+
+Treat the domain as partially observable [1]. The current observation is not the underlying world state. Represent what was observed, what the agent inferred, what was tried, and what remains unknown. An observation can be stale, absent, or explicitly negative; those cases must stay distinct. Keep action-critical ground truth such as identifiers, versions, permissions, and hard constraints accessible in typed form. A latent vector can summarize uncertain evidence and history without becoming the source of authority.
+
+Encode actions as a type plus bound arguments, not a generic natural-language command. Include diagnostic actions that change what the agent knows, operations that change the world, and explicit choices to wait, verify, or escalate. The world model predicts a **distribution** over the next observation or state change, relevant costs or duration, and progress toward independently verifiable success. It learns action effects rather than merely imitating the historical operator’s next action. MuZero [3] provides a precedent for training dynamics around quantities useful for search rather than reconstructing every observation. Use exact logic for known effects and track uncertainty and training coverage for learned ones. Where action coverage is poor, avoid letting the planner exploit an optimistic forecast [8].
+
+### Graph-backed memory and representation
+
+| Memory | Record in the graph | Unit the model reads |
+|---|---|---|
+| Semantic | Entities, relations, versioned definitions, dependencies, source and validity | A relevant typed path or neighborhood |
+| Procedural | Action contracts, preconditions, playbook branches, expected effects and checks | An action contract or one applicable branch |
+| Episodic | Conditions as observed, actions, observations, failures, outcomes and verification evidence | A transition or short, ordered trajectory fragment |
+
+Keep graph identity, timestamps, source, revision, and scope on each retrieved fragment. Similar records can play different roles: a verified outcome from another case is evidence about possible consequences, not an observation about the current case. A policy or procedure must be authorized separately from its usefulness to a prediction.
+
+Start with explicit graph queries and encodings of types, relations, numerical values, and time, plus text embeddings where notes contain useful free text. Compare this baseline with a relation-aware encoder such as an R-GCN or heterogeneous graph transformer [4, 5]. Encode small fragments rather than pooling the whole graph into a single vector; preserve order for episodes and important paths or roles for graph fragments. Use transferable entity attributes and roles, not only learned IDs. If richer observations warrant a learned latent dynamics model, compare explicit outcome supervision with a JEPA-style prediction objective plus outcome heads [2, 6]. Test whether the representation distinguishes cases with near-identical wording but different permissible or effective actions. An anti-collapse objective such as SIGReg does not ensure this distinction.
+
+### Action-conditioned recall and short-horizon planning
+
+Hold one current belief state for the case. For each candidate action, use the state and action together to rank relevant fragments after exact graph and access filtering. For example, a rerun queries earlier action outcomes under comparable conditions, while a schema inspection queries evidence about version changes and the diagnostic value of that check. The state and memory encoders can use different vector spaces; a scorer or cross-attention layer can learn the relationship. Future-Aware Recall [7] provides a precedent for training recall on predictive utility. Compare learned ranking against exact-plus-similarity retrieval over the same eligible corpus. Log retrieved record IDs and avoid treating attention weights as proof of usefulness.
+
+Plan over a shallow tree that branches on possible observations. Compare actions by expected verified progress, time and effort, subject to constraints, with uncertainty reflected in the choice to observe or escalate. Evaluate a diagnostic by the decisions it could enable, not just by whether it reduces uncertainty. Execute one step, use the actual observation to update the belief, and replan. Hypothetical branches never enter the source graph as facts. Keep authorization and execution verification outside the model; the framework does not require a particular kernel or LLM.
+
+*Example:* A report is missing. A late input and a mapping error can produce the same symptom. The planner compares rerunning immediately with checking input freshness and then choosing a repair. An archived episode in which a rerun finished but silently dropped rows may increase the value of checking the mapping. It must not substitute for checking the current output.
+
+## 3. A separate, planner-informed memory decision model
+
+Separate what the writer decides from what trains it. Memory-R1, Mem-α, and MemRSI [10, 12] supply precedents for learned memory management. MemCon [11] connects memory actions to task outcomes, and hybrid episodic control [13] connects episodic memory to planning. Neither comparison isolates the feedback signal proposed here. A writer can choose to **index, link as supporting evidence, consolidate a duplicate in the active view, archive, or propose removal from active recall**. Start with episodic memory. Preserve source evidence according to retention and access rules. Changes to semantic facts require qualified evidence and version handling; changes to approved procedures require separate authority. A model may propose either, but one episode does not establish a new rule.
+
+Give the writer the verified transition or episode, nearby graph records, the current memory budget, and structured signals from:
+
+- **The world model:** the prediction made before the action, the observed discrepancy, uncertainty, and whether the action was poorly supported by training data.
+- **The planner:** the alternatives considered, the selected action and its margin over the next option where meaningful, the evidence available, and checks it did not consider when those omissions can be established. Trace fields are features, not evidence that any one record caused the choice.
+- **The environment:** actual verification, including delayed failures, no-ops, inconclusive outcomes, and reversals.
+
+Surprise raises a candidate for retention; it does not establish future value. One-off noise can be surprising, while rare, repeatable exceptions can be valuable. For a candidate memory edit, estimate its marginal value by running later cases from matched initial conditions with and without the edit. Compare verified success, unnecessary work, and latency at the same memory budget, accounting for any record displaced. Keep model and planner versions fixed *within* a comparison, but let each replay produce its own predictions, actions, and observations. For retrieval credit, compare forecasts with and without a fragment against recorded actual outcomes where the action is the same; use interactive comparisons for decision effects. Test blocks of records as well as individual ones to detect redundancy or complementarity.
+
+Begin with a small supervised ranker fitted to those replay comparisons. Use later outcomes as training targets, never as inputs at decision time. Consider sequential reinforcement learning only if one-step edit rankings fail because edits interact across cases or delayed credit materially changes the result. Do not use the world model to grade the plans it generated.
+
+## 4. Data and evaluation
+
+### Data
+
+Use a resettable environment with hidden causes, repeatable initial conditions, action costs, and an independent outcome verifier. Generate trajectories with varied policies, including diagnostic-first, repair-first, and unsuccessful but valid actions. Where feasible, reset to the same underlying condition and try alternatives. Closed-ticket histories are useful for patterns and scenario design, but usually do not identify what would have happened under a different action; operator choice may depend on unlogged information. Historical logs alone are not a substitute for interactive evaluation. The telecom domain in τ²-Bench [9] is an example of verifiable simulated troubleshooting, not evidence of transfer to this proposal.
+
+Record decision-time observations, eligible actions, chosen action, observation returned, known changes, and verification. Keep an as-of graph and memory snapshot so no test resolution, later revision, or near-duplicate trace leaks into recall or training. Split held-out cases by time and scenario family, including new combinations of familiar factors, ambiguous observations, and changed versions. For a continual-memory evaluation, permit writes only after each case's observed outcome and score subsequent cases in order. Keep the evaluation generator, verifier, and latent causes out of the agents’ inputs.
+
+### Baselines and experimental contrasts
+
+| Question | Compare | Keep fixed |
+|---|---|---|
+| End-to-end value | Full proposed agent vs. strong tool-using LLM agent with room to plan; add a well-tuned rules/runbook baseline | Same cases, initial facts, eligible source information, action contracts, permissions and verifier; report resource budgets |
+| Value of lookahead | Same learned predictor with one-step selection vs. branching search; also use a direct action-policy baseline | Evidence access, action set, and guardrails |
+| Value of representation and recall | Typed features vs. learned graph/latent variants; deterministic retrieval vs. action-conditioned ranking; memory-type ablations | Predictor and planner design as applicable, training protocol, corpus and recall budget |
+| Value of writing and feedback | Recency/diversity or deduplication rules vs. learned episode-only writer vs. same learned writer plus forecasts and planner trace | Same case stream, starting graph, downstream resolver, write operations and memory budget |
+
+For the planning-only comparison, provide the same initial evidence in equivalent forms, including the same preselected memory when isolating the planner. Agents then obtain the observations their own actions produce. For the memory comparison, share the initial store and eligible episode stream but allow different write and retrieval decisions. Giving both agents identical retrieved records throughout would remove the effect being tested. Give the LLM a competent prompt and equivalent access to facts, not a deliberately weaker interface. Match or report action and inference budgets, and show any quality–cost trade-off.
+
+### Success criteria
+
+Use independently verified resolution or goal completion as the primary metric. Separately report false resolutions, wrong or unnecessary actions, appropriate escalation, time, tool and inference cost, and policy violations or blocked attempts. Secondary diagnostics are action-outcome calibration, retrieval's effect on decision quality, retention performance at a fixed budget, and performance on rare and changed cases. Use repeated runs on matched scenarios and report uncertainty in paired differences, clustering by case family where appropriate. Set the minimum useful improvement and acceptable safety bounds before final evaluation.
+
+The critical null result is that **planner-conditioned writing does no better than an episode-only writer at equal budget**. That may leave a useful learned writer without justifying the coupling. If lookahead does not beat one-step selection, or an LLM/runbook achieves the same verified outcomes at lower cost, prefer the simpler solution. A simulator win supports a scoped research claim, not a deployment claim.
+
+## 5. Work plan and contribution
+
+1. **Build the measurement environment.** Define a domain contract, paired scenarios, a versioned graph, an outcome verifier, and competent runbook and LLM baselines. Check that seemingly successful actions can fail verification and that different checks matter.
+2. **Establish the planning and representation baseline.** Fit a small typed action-outcome model and compare one-step and branching selection. Introduce a learned graph encoder or JEPA-style objective only in a separate experiment.
+3. **Learn recall, then retention.** Compare action-conditioned recall with fixed retrieval. Use paired later-case rollouts to fit the writer. Run the decisive feedback ablation at matched memory budgets.
+4. **Check portability.** Reuse interfaces and evaluation methods in a second domain. Document what required a new domain schema, a new training set, or retraining. Report learning curves, inference costs and failure modes, not just average scores.
+
+The proposed contribution is **an empirical test of whether forecasting and planning diagnostics improve what an agent chooses to remember for future decisions**. Learned planning, graph encoders, memory policy learning, and even memory policies trained from task outcomes already exist. None of the references below, as evaluated there, establishes the specific combination of action-conditioned graph recall, a planner-informed writer, and independently verified improvement on later cases. This is a testable gap, not a claim of priority.
+
+## References and what they support
+
+1. Kaelbling, Littman and Cassandra. [Planning and Acting in Partially Observable Stochastic Domains](https://cs.brown.edu/research/pubs/techreports/reports/CS-96-08.html). Foundation for belief states and actions whose value comes from information.
+2. Maes et al. [LeWorldModel](https://arxiv.org/html/2603.19312v3). Action-conditioned latent prediction, SIGReg and planning on physical-control tasks; no evidence here about structured workflow transfer.
+3. Schrittwieser et al. [MuZero](https://arxiv.org/abs/1911.08265). Learned dynamics and search with decision-relevant targets, demonstrated in games.
+4. Schlichtkrull et al. [Modeling Relational Data with Graph Convolutional Networks](https://arxiv.org/abs/1703.06103). Typed relation-aware graph encoders, evaluated for graph completion and classification.
+5. Hu et al. [Heterogeneous Graph Transformer](https://arxiv.org/abs/2003.01332). Type-aware encoding of heterogeneous graphs; an architectural option rather than evidence of planning benefit.
+6. Gelada et al. [DeepMDP](https://arxiv.org/abs/1906.02736); Zhang et al. [Learning Invariant Representations for Reinforcement Learning without Reconstruction](https://arxiv.org/abs/2006.10742). Precedents for learning compact representations around dynamics and control rather than reconstruction alone.
+7. Kim et al. [Future-Aware Recall](https://arxiv.org/abs/2609.34677). Learns memory retrieval using predictive utility in world-model settings; not a writer or an issue-resolution validation.
+8. Yu et al. [MOPO](https://arxiv.org/abs/2005.13239). Model-based offline RL with uncertainty penalties; relevant to limits of logged action coverage.
+9. Barres et al. [τ²-Bench](https://arxiv.org/abs/2506.07982). Verifiable simulated telecom troubleshooting with user and agent actions.
+10. [Memory-R1](https://arxiv.org/html/2508.19828v1) and [Mem-α](https://arxiv.org/abs/2509.25911). Learned memory management with downstream feedback. In a Memory-R1 ablation with the answer agent fixed, reported F1 rose from 20.54 to 24.91; the setting was conversational QA.
+11. [Memory as a Controlled Process (MemCon)](https://arxiv.org/html/2607.13591v1). Uses environment task outcomes to learn memory decisions; does not isolate the marginal value of planner signals for retaining individual episodes across cases.
+12. [MemRSI](https://arxiv.org/abs/2611.36706). A separate manager with validated memory updates and downstream feedback in conversational memory benchmarks.
+13. [Model-Based Episodic Memory Induces Dynamic Hybrid Controls](https://arxiv.org/abs/2111.02104). Precedent for coupling episodic experience with model-based planning, distinct from the proposed graph writer and its evaluation.
