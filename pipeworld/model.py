@@ -31,6 +31,25 @@ def _train(X, y, objective, num_class=None, extra_categorical=()):
     return lgb.train(params, data, num_boost_round=ROUNDS)
 
 
+def fit_minutes(B, action, result, minutes, n_sources):
+    """Mean duration by (action, result, source); falls back to the action's mean."""
+    tables = {}
+    source = B[:, bf.SOURCE].astype(int)
+    for a in bf.WORKING:
+        k = len(bf.RESULTS[a])
+        table = np.full((k, n_sources), float(MINUTES.get(a, 0)))
+        rows = action == a
+        if a in (Act.RERUN_JOB, Act.REQUEST_RESEND) and rows.any():
+            table[:] = minutes[rows].mean()
+            for r in range(k):
+                for s in range(n_sources):
+                    m = rows & (result == r) & (source == s)
+                    if m.sum() >= 5:
+                        table[r, s] = minutes[m].mean()
+        tables[a] = table
+    return tables
+
+
 class OutcomeModel:
     def __init__(self, hidden_features=()):
         """`hidden_features` are belief columns the model is not allowed to see,
@@ -72,25 +91,23 @@ class OutcomeModel:
         # Model-free comparison: value of taking an action and then following the data policies.
         XA = np.column_stack([B[on], action[on]])
         self.q_model = _train(XA, data["ret"][on], "regression", extra_categorical=[B.shape[1]])
-        self._fit_minutes(B, action, result, data["minutes"])
+        self.minutes_table = fit_minutes(B, action, result, data["minutes"], self.n_sources)
         return self
 
-    def _fit_minutes(self, B, action, result, minutes):
-        """Mean duration by (action, result, source); falls back to the action's mean."""
-        self.minutes_table = {}
-        source = B[:, bf.SOURCE].astype(int)
-        for a in bf.WORKING:
-            k = len(bf.RESULTS[a])
-            table = np.full((k, self.n_sources), float(MINUTES.get(a, 0)))
-            rows = action == a
-            if a in (Act.RERUN_JOB, Act.REQUEST_RESEND) and rows.any():
-                table[:] = minutes[rows].mean()
-                for r in range(k):
-                    for s in range(self.n_sources):
-                        m = rows & (result == r) & (source == s)
-                        if m.sum() >= 5:
-                            table[r, s] = minutes[m].mean()
-            self.minutes_table[a] = table
+    # For the tree model a planning state is simply the typed belief.
+
+    def start(self, B):
+        return B
+
+    def step(self, S, a, r):
+        nxt = S.copy()
+        return bf.advance(nxt, a, r, self.minutes(a, r, nxt))
+
+    def clock(self, S):
+        return S[:, bf.CLOCK]
+
+    def steps(self, S):
+        return S[:, bf.STEPS]
 
     def result_proba(self, a, B):
         k = len(bf.RESULTS[a])

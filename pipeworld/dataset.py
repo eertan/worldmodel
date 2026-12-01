@@ -114,4 +114,11 @@ def collect_agent(cases, model, choose, eps=0.2, seed=0, batch=64, privileged=Fa
 
 
 def merge(*datasets):
-    return {k: np.concatenate([d[k] for d in datasets]) for k in datasets[0]}
+    """Concatenate datasets, renumbering episodes so they stay distinct."""
+    out = {k: np.concatenate([d[k] for d in datasets]) for k in datasets[0]}
+    episodes, offset = [], 0
+    for d in datasets:
+        episodes.append(d["episode"] + offset)
+        offset += int(d["episode"].max()) + 1
+    out["episode"] = np.concatenate(episodes)
+    return out

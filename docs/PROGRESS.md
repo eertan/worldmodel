@@ -286,9 +286,43 @@ success counts in all three runs at three steps (813/813, 804/804, 410/410) whil
 about 15% of individual cases and differing on every other measure. No mechanism found; the
 third run is not independent of the first. Treat with suspicion.
 
-Being run: the same gate under a 2-hour deadline (oracle 79.7%, runbook 55.5%), where the agent
-cannot afford every check and prior knowledge should matter more. This is exploratory and chosen
-after seeing the results above.
+### The same gate under a 2-hour deadline
+
+Exploratory, chosen after seeing the results above. With two hours the agent cannot afford every
+check, so prior knowledge should matter most here. Seed 7, 1,000 cases, three-step look-ahead
+(`results/gate_deadline_120.json`):
+
+| Model can see | Success | Unnecessary escalation | Result log loss |
+|---|---|---|---|
+| No source knowledge | 56.1% | 31.9% | 0.478 |
+| Source identity only | 50.8% | 38.0% | 0.500 |
+| Source identity and perfect habits | 51.3% | 37.2% | 0.449 |
+| Perfect habits, no source identity | 52.3% | 37.1% | 0.439 |
+| Runbook | 52.5% | | |
+| Oracle (reads the faults) | 79.4% | | |
+
+- **Habit knowledge does not help here either:** -3.8 ± 1.5 points against no source knowledge,
+  again with better forecasts (about 8% lower loss).
+- **A new gap appears.** Under time pressure the tree planner is barely better than the runbook
+  (56.1% against 52.5%) and far below the oracle (79.4%). It escalates a third of all cases. Part
+  of that is the objective: escalating scores 0 and running out of time scores -0.5, so when time
+  is short escalation is the rational choice under the stated utilities.
+- The exact tie between the two source-identity variants did not recur (508 against 513).
+
+### Conclusion on memory in this domain
+
+Three gates (default world, realistic world, realistic world under time pressure) all show that
+knowing a source's habits improves forecasts and does not improve decisions with the tree model.
+Decision taken with the user:
+
+- Do not build the memory system for pipeline triage unless a gate shows at least 3 to 5 points
+  on success, or a clear gain in time per case.
+- Rerun the gate on the neural model once it exists (about half an hour); expected to look
+  similar, since the ceiling is set by the domain.
+- Keep the memory hypothesis itself open. It should be tested in a domain where history is the
+  only source of information. A consumer-journey (marketing incrementality) domain is the
+  candidate; public datasets noted so far, from memory and unverified: X5 RetailHero, Criteo
+  Uplift, Hillstrom, Lenta, KuaiRand, Open Bandit, Starbucks rewards (simulated).
 
 ## Course correction: the tree model was a first stage, not the destination
 
@@ -309,10 +343,9 @@ Two separate decisions, to keep them apart:
 
 ## Next
 
-1. Decide how to proceed on memory given the gate result above (tight-deadline check running).
-2. Build the neural world model with the same interface as the tree model, so the planner and
-   every comparison carry over. Train it on multi-step rollouts.
-3. Phase 3 on the neural model: episodic memory and recall, with per-record track records logged
-   from the first run.
-4. Reduce unnecessary escalations and time per case, which separate the planner from the oracle.
+1. Build the neural world model with the same interface as the tree model, so the planner and
+   every comparison carry over. Train it on multi-step rollouts. (In progress: `pipeworld/neural.py`.)
+2. Compare it with the tree model on identical data, then rerun the gate on it.
+3. Close the gap to the oracle under time pressure and reduce unnecessary escalations.
+4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.

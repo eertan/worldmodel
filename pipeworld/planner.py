@@ -10,14 +10,14 @@ plans again.
 import numpy as np
 
 from . import belief as bf
-from .domain import Act
+from .domain import MAX_STEPS, Act
 from .episode import Episode, verify
 
 MIN_BRANCH_PROB = 0.02
 
 
 def stop_values(model, B, deadline):
-    time_cost = bf.TIME_WEIGHT * np.minimum(B[:, bf.CLOCK], deadline) / deadline
+    time_cost = bf.TIME_WEIGHT * np.minimum(model.clock(B), deadline) / deadline
     pc, pe = model.p_close_ok(B), model.p_escalate_ok(B)
     close = pc * bf.U_RESOLVED + (1 - pc) * bf.U_FALSE_RESOLUTION - time_cost
     escalate = pe * bf.U_ESCALATED_OK + (1 - pe) * bf.U_ESCALATED_UNNECESSARY - time_cost
@@ -65,9 +65,7 @@ def q_values(model, B, depth, deadline, beam=None):
             if len(hit) == 0:
                 continue
             rows = active[hit]
-            nxt = B[rows].copy()
-            bf.advance(nxt, a, r, model.minutes(a, r, nxt))
-            children.append(nxt)
+            children.append(model.step(B[rows], a, r))
             owners.append((a, rows, P[hit, r]))
 
     C = np.concatenate(children)
@@ -75,7 +73,7 @@ def q_values(model, B, depth, deadline, beam=None):
         V = leaf_value(model, C, deadline)
     else:
         V = q_values(model, C, depth - 1, deadline, beam).max(axis=1)
-    late = bf.out_of_time(C, deadline)
+    late = (model.clock(C) > deadline) | (model.steps(C) >= MAX_STEPS)
     V[late] = bf.U_TIMEOUT - bf.TIME_WEIGHT
     start = 0
     for (a, rows, p), child in zip(owners, children):
@@ -86,7 +84,7 @@ def q_values(model, B, depth, deadline, beam=None):
 
 def lookahead(depth, beam=None):
     def choose(model, B, deadline):
-        return q_values(model, B, depth, deadline, beam).argmax(axis=1)
+        return q_values(model, model.start(B), depth, deadline, beam).argmax(axis=1)
 
     choose.__name__ = f"lookahead_{depth}" + (f"_beam{beam}" if beam else "")
     return choose
@@ -94,7 +92,7 @@ def lookahead(depth, beam=None):
 
 def direct(model, B, deadline):
     """Model-free baseline: pick the action with the best learned value, no search."""
-    return model.q_direct(B).argmax(axis=1)
+    return model.q_direct(model.start(B)).argmax(axis=1)
 
 
 def run_agent(cases, model, choose, batch=32, trial=0, privileged=False):
