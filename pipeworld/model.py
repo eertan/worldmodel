@@ -71,7 +71,7 @@ class OutcomeModel:
         self.value_model = _train(B[on], data["ret"][on], "regression")
         # Model-free comparison: value of taking an action and then following the data policies.
         XA = np.column_stack([B[on], action[on]])
-        self.q_model = _train(XA, data["ret"][on], "regression", extra_categorical=[bf.N_FEATURES])
+        self.q_model = _train(XA, data["ret"][on], "regression", extra_categorical=[B.shape[1]])
         self._fit_minutes(B, action, result, data["minutes"])
         return self
 

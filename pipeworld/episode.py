@@ -177,7 +177,7 @@ class Episode:
                 result = "controls_mismatch" if u < eps else "controls_ok"
             else:
                 # Control totals in local currency still tie out when only FX is wrong.
-                miss = eps if self.report_bad_data else 0.5
+                miss = eps + c.verify_blind if self.report_bad_data else 0.5
                 result = "controls_ok" if u < miss else "controls_mismatch"
         elif a == Act.RERUN_JOB:
             minutes = c.rerun_minutes
@@ -189,7 +189,11 @@ class Episode:
         elif a == Act.REQUEST_RESEND:
             if not self.holiday and u < c.resend_success:
                 minutes = int(c.resend_latency * (0.5 + self._u(a, n, 1)))
-                self.file, self.file_eta = d.OK, None
+                defective = self.file in (d.PARTIAL, d.DUPLICATE)
+                if defective and self._u(a, n, 2) < c.resend_same_bad:
+                    self.resend_failures += 1  # same defect again; the agent is not told
+                else:
+                    self.file, self.file_eta = d.OK, None
                 result = "received"
             else:
                 minutes = 30
@@ -221,7 +225,7 @@ class Episode:
                 else:
                     self.unnecessary += 1
                     # Deduping a clean file can drop legitimate repeated transactions.
-                    if self.file == d.OK and u < 0.3:
+                    if self.file == d.OK and u < c.dedupe_harm:
                         self.file = d.PARTIAL
                         self.harmful += 1
                 result = "deduped"
@@ -277,7 +281,7 @@ def verify(ep):
     if ep.closed and in_time:
         status = "resolved" if ep._report_correct() else "false_resolution"
     elif ep.escalated and in_time:
-        stuck = ep.file == d.ABSENT and ep.resend_failures >= 2 and not ep.holiday
+        stuck = ep.file in (d.ABSENT, d.PARTIAL) and ep.resend_failures >= 2 and not ep.holiday
         ok = d.LEDGER_LOCK in c.faults or stuck
         status = "escalated_ok" if ok else "escalated_unnecessary"
     else:

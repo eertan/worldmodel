@@ -52,8 +52,12 @@ FEATURE_NAMES = ["source", "kind", "weekday", "month_end", "post_holiday", "symp
 ]
 
 
-def initial(ctx):
-    b = np.zeros(N_FEATURES, dtype=np.float32)
+def initial(ctx, extra=()):
+    """`extra` values are appended after the standard features and carried
+    along unchanged; used to hand a model privileged information in
+    upper-bound experiments."""
+    b = np.zeros(N_FEATURES + len(extra), dtype=np.float32)
+    b[N_FEATURES:] = extra
     b[SOURCE] = ctx["source"]
     b[KIND] = ctx["source_kind"] == "processor"
     b[WEEKDAY] = ctx["weekday"]

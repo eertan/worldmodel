@@ -46,7 +46,14 @@ class Knobs:
     unsolvable_rate: float = 0.04  # chance a case needs escalation by design
     multi_fault: tuple = (0.70, 0.22, 0.08)  # chance of 1, 2, 3 simultaneous faults
     deadline: int = 180  # minutes from case start to the report cut-off
+    wide_habits: bool = False  # sources differ much more, including in how repairs behave
     cases_per_day: int = 3
+
+
+# Many feeds, few incidents on each before its habits change, and sources that
+# differ in how checks and repairs behave. About 50 cases per source per regime.
+REALISTIC = Knobs(n_sources=60, drift_rate=0.02, wide_habits=True)
+N_HABITS = len(d.FIXABLE_FAULTS) + 11
 
 
 class World:
@@ -63,20 +70,29 @@ class World:
         quirks = {
             key: r.choice(QUIRK_MENU) for key in CONTEXT_KEYS if r.random() < self.knobs.quirk_rate
         }
-        return {
+        wide = self.knobs.wide_habits
+        source = {
             "id": i,
             "kind": r.choice(("bank", "processor")),
-            "weights": {f: w * r.lognormvariate(0.0, 0.6) for f, w in BASE_WEIGHTS.items()},
-            "late_eta_mean": r.uniform(30, 150),
-            "resend_success": r.uniform(0.6, 0.95),
+            "weights": {f: w * r.lognormvariate(0.0, 1.2 if wide else 0.6) for f, w in BASE_WEIGHTS.items()},
+            "late_eta_mean": r.uniform(20, 400) if wide else r.uniform(30, 150),
+            "resend_success": r.uniform(0.2, 0.98) if wide else r.uniform(0.6, 0.95),
             "resend_latency": r.uniform(30, 90),
-            "p_silent_format": r.uniform(0.2, 0.9),
-            "integrity_blind": r.uniform(0.0, 0.15),
-            "transient_persist": r.uniform(0.1, 0.4),
+            "p_silent_format": r.uniform(0.05, 0.95) if wide else r.uniform(0.2, 0.9),
+            "integrity_blind": r.uniform(0.0, 0.6) if wide else r.uniform(0.0, 0.15),
+            "transient_persist": r.uniform(0.05, 0.7) if wide else r.uniform(0.1, 0.4),
             "outage_mean": r.uniform(20, 120),
             "rerun_minutes": r.randint(15, 30),
             "quirks": quirks,
+            "resend_same_bad": 0.0,
+            "dedupe_harm": 0.3,
+            "verify_blind": 0.0,
         }
+        if wide:
+            source["resend_same_bad"] = r.choice((0.0, 0.0, r.uniform(0.3, 0.9)))
+            source["dedupe_harm"] = r.uniform(0.0, 0.6)
+            source["verify_blind"] = r.choice((0.0, 0.0, r.uniform(0.2, 0.5)))
+        return source
 
     @staticmethod
     def _effective(source, active):
@@ -106,8 +122,14 @@ class World:
             faults.append(d.LEDGER_LOCK)
         return tuple(sorted(faults))
 
-    def _make_case(self, source, p, faults, weekday, month_end, post_holiday):
+    def _make_case(self, source, p, weights, faults, weekday, month_end, post_holiday):
         r, kn = self.rng, self.knobs
+        total = sum(weights.values())
+        habits = tuple(weights[f] / total for f in d.FIXABLE_FAULTS) + (
+            p["late_eta_mean"] / 400, p["outage_mean"] / 120, p["resend_success"], p["resend_latency"] / 90,
+            p["p_silent_format"], p["integrity_blind"], p["transient_persist"], p["resend_same_bad"],
+            p["dedupe_harm"], p["verify_blind"], p["rerun_minutes"] / 30,
+        )
         return d.Case(
             case_id=self.t,
             seed=r.getrandbits(48),
@@ -127,6 +149,10 @@ class World:
             transient_persist=p["transient_persist"],
             rerun_minutes=p["rerun_minutes"],
             noise=kn.noise,
+            resend_same_bad=p["resend_same_bad"],
+            dedupe_harm=p["dedupe_harm"],
+            verify_blind=p["verify_blind"],
+            habits=habits,
         )
 
     def next_case(self):
@@ -146,7 +172,7 @@ class World:
         ]
         p, weights = self._effective(self.sources[s], active)
         while True:
-            case = self._make_case(s, p, self._sample_faults(weights), weekday, month_end, post_holiday)
+            case = self._make_case(s, p, weights, self._sample_faults(weights), weekday, month_end, post_holiday)
             if is_valid(case):
                 break
         self.post_holiday[s] = d.HOLIDAY_MISMATCH in case.faults

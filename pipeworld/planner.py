@@ -97,14 +97,14 @@ def direct(model, B, deadline):
     return model.q_direct(B).argmax(axis=1)
 
 
-def run_agent(cases, model, choose, batch=32, trial=0):
+def run_agent(cases, model, choose, batch=32, trial=0, privileged=False):
     """Play cases with `choose(model, beliefs, deadline) -> actions`, several at a time."""
     outcomes = [None] * len(cases)
     for lo in range(0, len(cases), batch):
         live = {}
         for i in range(lo, min(lo + batch, len(cases))):
             ep = Episode(cases[i], trial)
-            live[i] = (ep, bf.initial(ep.reset()))
+            live[i] = (ep, bf.initial(ep.reset(), cases[i].habits if privileged else ()))
         while live:
             idx = list(live)
             B = np.stack([live[i][1] for i in idx])

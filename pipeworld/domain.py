@@ -132,6 +132,10 @@ class Case:
     transient_persist: float
     rerun_minutes: int
     noise: float
+    resend_same_bad: float = 0.0  # chance a resend returns a file with the same defect
+    dedupe_harm: float = 0.3  # chance that deduping a clean file drops legitimate rows
+    verify_blind: float = 0.0  # extra chance the control-total check misses bad data
+    habits: tuple = ()  # the source's current parameters, for upper-bound experiments only
 
     def context(self):
         return {

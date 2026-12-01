@@ -33,7 +33,7 @@ def _stop_labels(ep):
     return labels
 
 
-def collect(cases, seed=0, mix=MIX):
+def collect(cases, seed=0, mix=MIX, privileged=False):
     rng = random.Random(seed)
     cols = {k: [] for k in ("B", "action", "result", "minutes", "close_ok", "esc_ok", "ret", "episode", "on_policy")}
     weights = [m[2] for m in mix]
@@ -42,7 +42,7 @@ def collect(cases, seed=0, mix=MIX):
         policy = make()
         ep = Episode(case)
         ctx = ep.reset()
-        b = bf.initial(ctx)
+        b = bf.initial(ctx, case.habits if privileged else ())
         pending = policy.start(ctx)
         first = len(cols["B"])
         while not ep.done:
@@ -70,7 +70,7 @@ def collect(cases, seed=0, mix=MIX):
     return out
 
 
-def collect_agent(cases, model, choose, eps=0.2, seed=0, batch=64):
+def collect_agent(cases, model, choose, eps=0.2, seed=0, batch=64, privileged=False):
     """Same record as `collect`, but the actions come from a model-based agent,
     with a random action substituted with probability `eps`. Adding the agent's
     own play to the training data covers the situations it actually reaches."""
@@ -80,7 +80,7 @@ def collect_agent(cases, model, choose, eps=0.2, seed=0, batch=64):
         live, rows_of = {}, {}
         for i in range(lo, min(lo + batch, len(cases))):
             ep = Episode(cases[i])
-            live[i] = (ep, bf.initial(ep.reset()))
+            live[i] = (ep, bf.initial(ep.reset(), cases[i].habits if privileged else ()))
             rows_of[i] = []
         while live:
             idx = list(live)
