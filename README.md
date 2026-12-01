@@ -5,7 +5,10 @@ a world model with multi-step look-ahead and a graph-backed memory for agents in
 
 ## Status
 
-Phase 0 of the build plan is in place: the measurement environment. No learned model exists yet.
+Phase 0 (the measurement environment) is done. Phase 2 has first results: a tree-based outcome
+model with a branching planner solves 89.8% of held-out cases with two-step look-ahead, against
+76.2% for the scripted runbook. Memory is not built yet. Decisions, results and caveats are logged
+in [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## `pipeworld`: the simulator
 
@@ -25,6 +28,11 @@ used to argue for a deployment.
 | `pipeworld/world.py` | `World`, which generates the case stream, and `Knobs`, its parameters |
 | `pipeworld/policies.py` | Scripted policies: runbook, rerun-first, diagnose-everything, random, and an oracle |
 | `pipeworld/evaluate.py` | Compares the policies across generator settings |
+| `pipeworld/belief.py` | The agent's belief as a typed feature vector, its update rule, and the objective |
+| `pipeworld/dataset.py` | Collects training transitions from scripted policies and from the agent's own play |
+| `pipeworld/model.py` | Tree-based outcome model (LightGBM) |
+| `pipeworld/planner.py` | Branching look-ahead over the outcome model |
+| `pipeworld/phase2.py` | The phase 2 experiment |
 
 Properties the later phases rely on:
 
@@ -50,6 +58,12 @@ python -m pytest -q
 ```bash
 python -m pipeworld.evaluate 4000
 ```
+
+```bash
+python -m pipeworld.phase2 results/phase2_tree.json
+```
+
+The phase 2 run takes about 16 minutes on four cores and needs `numpy` and `lightgbm`.
 
 ## Baseline (4,000 cases, default settings)
 
