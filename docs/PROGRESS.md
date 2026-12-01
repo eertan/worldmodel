@@ -229,6 +229,67 @@ almost nothing for memory to recover. Building phase 3 on it would produce a nul
 says nothing about the hypothesis. A decision is needed on how to proceed (see chat log /
 next entry).
 
+## Gate in the realistic regime: perfect habit knowledge does not improve decisions
+
+Simulator change (option chosen after the ablation above): a `REALISTIC` setting with 60 sources,
+habits redrawn so each source has about 50 incidents per regime, much wider differences between
+sources, and source-specific repair behaviour (resends that return the same defect, varying
+dedupe risk, verification blind spots). Off by default; earlier settings are unchanged except
+that the verifier now also accepts escalation when a truncated file survives two resend attempts
+(default-world runbook 76.5% -> 76.9%, oracle 97.3% -> 97.4%; tables above predate this).
+
+Gate: fit models on identical data, hand one of them each source's true current parameters, and
+see what that is worth. Tree model, look-ahead with beam 6.
+
+First run, 1,000 cases per seed, three-step look-ahead (`results/gate_first_run_confounded.json`):
+
+| Model can see | Seed 7 | Seed 21 | Result log loss |
+|---|---|---|---|
+| No source knowledge | 88.3% | 85.3% | 0.457 / 0.455 |
+| Source identity only | 81.3% | 80.4% | 0.475 / 0.473 |
+| Source identity and perfect habits | 81.3% | 80.4% | 0.427 / 0.420 |
+| Runbook | 71.2% | 70.4% | |
+| Oracle (reads the faults) | 93.1% | 92.2% | |
+
+That run was confounded: the "perfect habits" model also kept the source identity, which hurts
+on its own. Follow-up on 500 cases of seed 7 with the missing variant:
+
+| Model can see | 2 steps | 3 steps | Unnecessary escalation (3 steps) |
+|---|---|---|---|
+| No source knowledge | 89.4% | 90.2% | 4.8% |
+| Source identity only | 79.6% | 82.0% | 11.2% |
+| Source identity and perfect habits | 80.0% | 82.0% | 12.6% |
+| Perfect habits, no source identity | 83.0% | 87.6% | 8.2% |
+
+Findings:
+
+- **Look-ahead carries over to the harder setting:** 85% to 90% with no source knowledge against
+  70% to 71% for the runbook.
+- **The source identity hurts by 5 to 8 points.** With 60 sources whose habits keep changing, the
+  model learns stale per-source patterns. Identity is the wrong way to carry source knowledge.
+- **Perfect knowledge of current habits improves forecasts by about 7% and does not improve
+  decisions.** Without the identity it scored 87.6% against 90.2% for no source knowledge at all
+  (500 cases, so the 2.6-point deficit is within about 1.5 standard errors).
+- **There is little room left in success rate.** The model with no source knowledge is 3 to 7
+  points below an oracle that reads the hidden faults themselves, which is a stronger advantage
+  than knowing habits. The large remaining gap is time: about 120 minutes per case against 72.
+
+Interpretation, not yet separated:
+
+1. The domain is diagnosable within each case. Cheap checks reveal what the agent needs, so prior
+   knowledge of a source adds little. If so, memory cannot help here whatever model is used.
+2. The tree model cannot use the extra features: its value estimates get worse with 21 more
+   inputs (unnecessary escalations rise from 4.8% to 8.2%) even as its forecasts get better.
+
+Unexplained: "source identity only" and "source identity and perfect habits" had exactly equal
+success counts in all three runs at three steps (813/813, 804/804, 410/410) while disagreeing on
+about 15% of individual cases and differing on every other measure. No mechanism found; the
+third run is not independent of the first. Treat with suspicion.
+
+Being run: the same gate under a 2-hour deadline (oracle 79.7%, runbook 55.5%), where the agent
+cannot afford every check and prior knowledge should matter more. This is exploratory and chosen
+after seeing the results above.
+
 ## Course correction: the tree model was a first stage, not the destination
 
 The agreed plan was a tree model as a short first stage, then a deep model, because the aim is a
@@ -248,7 +309,7 @@ Two separate decisions, to keep them apart:
 
 ## Next
 
-1. Finish the memory gate in the realistic regime (in progress; first run confounded, see chat).
+1. Decide how to proceed on memory given the gate result above (tight-deadline check running).
 2. Build the neural world model with the same interface as the tree model, so the planner and
    every comparison carry over. Train it on multi-step rollouts.
 3. Phase 3 on the neural model: episodic memory and recall, with per-record track records logged

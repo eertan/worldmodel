@@ -1,7 +1,7 @@
 """Gate before building memory: what would perfect knowledge of each source's
 current habits be worth?
 
-    python -m pipeworld.gate results/gate.json
+    python -m pipeworld.gate results/gate.json [deadline_minutes]
 
 In the realistic regime (many sources, few incidents on each before its habits
 change), three models are fitted on identical data and run with three-step
@@ -12,6 +12,7 @@ most that memory could recover.
 
 import json
 import sys
+from dataclasses import replace
 
 from . import belief as bf
 from . import planner as pl
@@ -26,7 +27,8 @@ HABITS = tuple(range(bf.N_FEATURES, bf.N_FEATURES + N_HABITS))
 VARIANTS = (
     ("no source knowledge", HABITS + (bf.SOURCE, bf.KIND)),
     ("source identity only", HABITS),
-    ("perfect knowledge of current habits", ()),
+    ("source identity and perfect knowledge of current habits", ()),
+    ("perfect knowledge of current habits", (bf.SOURCE, bf.KIND)),
 )
 
 
@@ -59,20 +61,21 @@ def run_world(seed, knobs=REALISTIC, n_test=1000):
         )
     ok = out["per_case_success"]
     best = "perfect knowledge of current habits"
-    out["paired"] = {f"{best} minus {name}": paired(ok[best], ok[name]) for name, _ in VARIANTS[:2]}
+    out["paired"] = {f"{best} minus {name}": paired(ok[best], ok[name]) for name, _ in VARIANTS[:3]}
     for k, v in out["paired"].items():
         log(f"    {k}: {v['difference']:+.1%} ± {v['standard_error']:.1%}")
     return out
 
 
-def main(path, seeds=(7, 21)):
+def main(path, seeds=(7, 21), deadline=None):
+    knobs = REALISTIC if deadline is None else replace(REALISTIC, deadline=deadline)
     results = []
     for seed in seeds:
-        results.append(run_world(seed))
+        results.append(run_world(seed, knobs))
         with open(path, "w") as f:
             json.dump(results, f)
     log("done")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], deadline=int(sys.argv[2]) if len(sys.argv) > 2 else None)
