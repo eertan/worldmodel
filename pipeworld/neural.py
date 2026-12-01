@@ -171,7 +171,7 @@ class NeuralModel:
                 nn.utils.clip_grad_norm_(net.parameters(), 5.0)
                 opt.step()
                 sched.step()
-                total += float(loss)
+                total += loss.item()
             if log:
                 log(f"    epoch {epoch + 1}/{self.epochs}: loss {total / steps_per_epoch:.4f}")
         net.eval()
