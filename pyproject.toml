@@ -1,0 +1,15 @@
+[project]
+name = "pipeworld"
+version = "0.1.0"
+description = "Seeded simulator of settlement-pipeline incidents for world-model and memory research"
+requires-python = ">=3.10"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["pipeworld"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
