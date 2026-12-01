@@ -72,7 +72,30 @@ def test_planner_returns_a_value_for_every_action_at_any_depth(setup):
     for depth in (1, 2):
         Q = pl.q_values(model, B, depth, 180)
         assert Q.shape == (6, bf.N_ACT) and np.isfinite(Q).all()
-        assert Q.max() <= bf.U_RESOLVED + 1e-6 and Q.min() >= bf.U_FALSE_RESOLUTION - bf.TIME_WEIGHT - 1e-6
+        live = Q[Q != pl.DOMINATED]
+        assert live.max() <= bf.U_RESOLVED + 1e-6 and live.min() >= bf.U_FALSE_RESOLUTION - bf.TIME_WEIGHT - 1e-6
+
+
+def test_prior_guided_search_only_picks_actions_the_prior_allows(setup):
+    _, data, model = setup
+    B = data["B"][:40]
+    pi = model.prior(B)
+    assert pi.shape == (40, bf.N_ACT) and np.allclose(pi.sum(axis=1), 1.0, atol=1e-5)
+    Q = pl.q_values(model, B, 2, 180, prior_k=4)
+    chosen = Q.argmax(axis=1)
+    for i, a in enumerate(chosen):
+        if a not in (Act.CLOSE_CASE, Act.ESCALATE):
+            assert pi[i, a] >= np.sort(pi[i, bf.WORKING])[-4]
+
+
+def test_predictable_checks_are_ruled_out(setup):
+    _, data, model = setup
+    B = data["B"][:200]
+    Q = pl.q_values(model, B, 1, 180)
+    P = model.result_proba(Act.CHECK_CALENDAR, B)
+    known = P.max(axis=1) > pl.CERTAIN
+    assert known.any()
+    assert (Q[known, Act.CHECK_CALENDAR] == pl.DOMINATED).all()
 
 
 def test_agent_plays_cases_to_the_end_and_can_be_recorded(setup):
@@ -83,3 +106,26 @@ def test_agent_plays_cases_to_the_end_and_can_be_recorded(setup):
     more = collect_agent(cases, model, pl.lookahead(1), eps=0.2, seed=1)
     merged = merge(data, more)
     assert len(merged["action"]) == len(data["action"]) + len(more["action"])
+
+
+def test_neural_model_matches_the_planner_interface():
+    from pipeworld.neural import LATENT, NeuralModel
+
+    world = World(seed=11)
+    data = collect(world.cases(600))
+    model = NeuralModel(epochs=1).fit(data)
+    B = data["B"][:8]
+    S = model.start(B)
+    assert S.shape == (8, LATENT + 3)
+    assert np.allclose(model.clock(S), B[:, bf.CLOCK]) and np.allclose(model.steps(S), B[:, bf.STEPS])
+    P = model.result_proba(Act.RERUN_JOB, S)
+    assert P.shape == (8, 2) and np.allclose(P.sum(axis=1), 1.0, atol=1e-5)
+    assert np.allclose(P, model.result_proba(Act.RERUN_JOB, B), atol=1e-6)  # beliefs are encoded on the way in
+    S2 = model.step(S, Act.RERUN_JOB, 1)
+    assert (model.steps(S2) == model.steps(S) + 1).all() and (model.clock(S2) > model.clock(S)).all()
+    assert not np.allclose(S2[:, :LATENT], S[:, :LATENT])
+    assert np.allclose(model.prior(S).sum(axis=1), 1.0, atol=1e-5)
+    for depth in (1, 2):
+        Q = pl.q_values(model, S, depth, 180, prior_k=4)
+        assert Q.shape == (8, bf.N_ACT) and np.isfinite(Q).all()
+    assert len(pl.run_agent(world.cases(10), model, pl.lookahead(2, prior_k=4))) == 10
