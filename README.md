@@ -5,10 +5,10 @@ a world model with multi-step look-ahead and a graph-backed memory for agents in
 
 ## Status
 
-Phase 0 (the measurement environment) is done. Phase 2 has first results: a tree-based outcome
-model with a branching planner solves 89.8% of held-out cases with two-step look-ahead, against
-76.2% for the scripted runbook. Memory is not built yet. Decisions, results and caveats are logged
-in [`docs/PROGRESS.md`](docs/PROGRESS.md).
+Phase 0 (the measurement environment) is done. Phase 2 has results: a tree-based outcome model
+with a branching planner solves 88% to 92% of held-out cases with three-step look-ahead, against
+72% to 81% for the scripted runbook, across seven simulated worlds. Memory is not built yet.
+Decisions, results and caveats are logged in [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## `pipeworld`: the simulator
 
@@ -33,6 +33,7 @@ used to argue for a deployment.
 | `pipeworld/model.py` | Tree-based outcome model (LightGBM) |
 | `pipeworld/planner.py` | Branching look-ahead over the outcome model |
 | `pipeworld/phase2.py` | The phase 2 experiment |
+| `pipeworld/robustness.py` | The same comparison across world seeds and generator settings |
 
 Properties the later phases rely on:
 

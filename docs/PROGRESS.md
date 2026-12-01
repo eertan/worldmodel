@@ -119,9 +119,9 @@ What the results show:
 
 Caveats:
 
-- **Three-step look-ahead is not established.** It was run on 150 cases only because it is slow
-  (about 1.7 s per decision). On those cases it solved 144 against 140 for two steps, which is
-  too small a difference to call.
+- **Three-step look-ahead was not established by this run.** It was run on 150 cases only because
+  it was slow (about 1.7 s per decision). On those cases it solved 144 against 140 for two steps,
+  too small a difference to call. The follow-up sweep below settles it.
 - **One world, one training run.** No repeats across world seeds or training seeds, so there is
   no variance estimate for the model itself. The comparison is not yet run across the noise,
   drift and recurring-exception knobs.
@@ -134,11 +134,74 @@ Caveats:
   world has no drift, which is the easy case for a model without memory.
 - **Not compared with an LLM agent.** Deferred by decision.
 
+## Phase 2 follow-up: faster planner and robustness sweep
+
+Planner changes:
+
+- **Beam pruning.** Levels above the last expand only the 6 most promising actions per belief,
+  ranked by a one-step look-ahead. On 300 cases at depth 2 this scored 87.0% against 87.3% for
+  full search, in half the time. Three-step look-ahead now takes about 0.3 s per case.
+- **Training is about 2.5x faster** (165 s) from larger batches during data collection.
+
+Sweep (`pipeworld/robustness.py`, raw numbers and per-case results in `results/robustness.json`):
+seven simulated worlds, a separate model trained in each on its first 30,000 cases, tested on
+1,000 later cases. Success rate:
+
+| World | Oracle | Runbook | 1 step | 2 steps | 3 steps |
+|---|---|---|---|---|---|
+| Default, seed 7 | 96.5% | 77.0% | 79.2% | 86.3% | 89.1% |
+| Default, seed 21 | 98.6% | 79.0% | 85.8% | 89.5% | 92.0% |
+| Default, seed 33 | 98.2% | 77.2% | 82.0% | 86.1% | 89.4% |
+| 3x observation noise | 96.5% | 72.0% | 76.7% | 86.4% | 88.7% |
+| Many recurring exceptions | 96.4% | 73.9% | 83.5% | 86.6% | 88.2% |
+| Drift, 1 source change per ~100 cases | 97.9% | 80.6% | 85.4% | 90.7% | 92.3% |
+| Loose deadline, 6 h | 99.2% | 89.3% | 99.2% | 99.6% | 99.3% |
+
+Differences on the same cases, in points, with standard errors:
+
+| World | 3 steps minus runbook | 2 steps minus 1 | 3 steps minus 2 |
+|---|---|---|---|
+| Default, seed 7 | +12.1 ± 1.4 | +7.1 ± 1.0 | +2.8 ± 0.8 |
+| Default, seed 21 | +13.0 ± 1.4 | +3.7 ± 0.9 | +2.5 ± 0.8 |
+| Default, seed 33 | +12.2 ± 1.4 | +4.1 ± 0.9 | +3.3 ± 0.8 |
+| 3x observation noise | +16.7 ± 1.5 | +9.7 ± 1.1 | +2.3 ± 0.9 |
+| Many recurring exceptions | +14.3 ± 1.5 | +3.1 ± 0.8 | +1.6 ± 0.8 |
+| Drift | +11.7 ± 1.3 | +5.3 ± 0.9 | +1.6 ± 0.8 |
+| Loose deadline, 6 h | +10.0 ± 1.0 | +0.4 ± 0.3 | -0.3 ± 0.3 |
+
+What this establishes:
+
+- **Look-ahead beats the runbook in every world,** by 10 to 17 points.
+- **Under the 3-hour deadline each extra step helps,** up to three. A fourth step added nothing
+  (-0.5 ± 1.1 points on 400 cases, seed 7 only; it used a narrower beam of 4).
+- **The gain is largest under heavy observation noise,** where the runbook falls to 72.0% and
+  three-step look-ahead holds at 88.7%.
+- **With a 6-hour deadline the problem is solved** and depth stops mattering: every look-ahead
+  agent matches the oracle at about 99%. Under the 3-hour deadline the remaining gap to the
+  oracle is therefore about speed: the planner takes about 125 minutes per case against 65.
+- **Training runs differ by a few points.** Two-step look-ahead in the seed-7 world scored 89.8%
+  in the first run and 86.3% here (different training data draw, different test subset size).
+
+What it does not establish, and one result that went against expectation:
+
+- **Drift did not hurt the frozen model.** I expected a model without memory to lose ground when
+  sources keep changing; it scored 92.3%, as good as any default world. The likely reason is
+  that the model was trained across 30,000 drifting cases and so learned behaviour that does not
+  depend on any one source's habits. This matters for phase 3: it is not yet shown that knowing a
+  source's habits is worth much in this simulator, so memory may have little to add as it is
+  configured.
+- **Unnecessary escalation is the planner's main failure,** at 6% to 10% of cases under the
+  3-hour deadline against 2% to 3% for the runbook.
+- **Still no strong model-free comparison,** and still one training run per world.
+
 ## Next
 
-1. Speed up the planner (batching and pruning of unlikely branches) so three-step look-ahead can
-   run on the full test set, and repeat across world seeds and knob settings.
-2. Add a stronger model-free comparison.
-3. Phase 3: episodic memory and recall, with per-record track records logged from the first run,
-   tested in worlds with drift, where a frozen model should lose ground.
-4. Replace the tree model with a small neural model trained on multi-step rollouts.
+1. Measure what source-specific knowledge is worth before building memory: retrain without the
+   source and calendar-context features and compare. That difference is the most that episodic
+   memory could recover. If it is small, change the simulator (stronger or faster-changing source
+   habits) or the question, and say so.
+2. Phase 3: episodic memory and recall, with per-record track records logged from the first run.
+3. Reduce unnecessary escalations and time per case, which are what separate the planner from
+   the oracle.
+4. Add a stronger model-free comparison.
+5. Replace the tree model with a small neural model trained on multi-step rollouts.
