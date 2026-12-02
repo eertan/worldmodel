@@ -644,6 +644,32 @@ margin reproduce the earlier run exactly). Each model gathered its own data. Fou
 - **The gap to the tree stays at 3 to 5 points,** so wasted steps were not its cause. What remains
   is the neural model's false resolutions (about 2% against 0.3%) and unnecessary escalations.
 
+### Setup parity: the tree never predicts its own next state
+
+The two models are not doing the same job during search. The tree model predicts only the result
+of an action; the imagined next state is then computed exactly by the hand-written belief update
+(`bf.advance`). The neural model predicts the result and also produces the next state itself,
+with its learned latent transition, for every imagined step. Each real step starts again from
+the true belief, so its own predictions are chained for at most the search depth.
+
+Parity test: the same fitted neural network, but imagined states advanced by the hand-written
+update and re-encoded, as for the tree. Default world seed 7, both models fitted on the same data
+(the tree agent's), 1,000 test cases, margin 0.02. One-off script, not in the repository.
+
+| Model | 3 steps | 4 steps | False resolutions (4 steps) | Steps per case (4 steps) |
+|---|---|---|---|---|
+| Neural, learned transition | 88.7% | 89.0% | 0.6% | 9.8 |
+| Neural, exact belief update | 90.2% | 91.0% | 2.8% | 7.8 |
+| Tree (exact belief update) | 92.8% | 92.9% | 1.4% | 8.1 |
+
+- **About half of the gap is the learned transition:** exact minus learned is +1.5 ± 0.9 at three
+  steps and +2.0 ± 0.9 at four.
+- **The other half is the prediction heads:** tree minus neural with the exact update is
+  +2.6 ± 0.8 and +1.9 ± 0.8.
+- With the exact update the neural agent takes as few steps as the tree, but closes more cases
+  wrongly (2.8% against 1.4%).
+- One world and one fitted pair of models.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
