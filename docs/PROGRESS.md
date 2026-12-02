@@ -840,16 +840,34 @@ Reading:
   right action somewhere in the top three. The gain in the blended run therefore comes from the
   value targets, not from the prior.
 
-So reanalyse is not the clean fix hoped for. Recorded outcomes need to stay in the value target, and
-relabelling the prior by search is doubtful. Follow-up running: blended on seeds 7 and 33 against a
-plain neural run, and the tree with blending.
+### Across seeds: the blended gain for the neural model does not hold
+
+Neural, own gathering, plain against blended 0.5, paired on the same 1,000 test cases (margin 0.02):
+
+| Seed | Plain, 4 steps | Blended, 4 steps | Difference (3 steps / 4 steps) | Prior only, plain / blended | Minutes, plain / blended |
+|---|---|---|---|---|---|
+| 7 | 90.0% | 91.0% | +1.2 ± 0.9 / +1.0 ± 0.9 | 61.4 / 46.8% | 141 / 124 |
+| 21 | 91.7% | 93.9% | about +2.2 (not paired) | 67.3 / 42.6% | - / 132 |
+| 33 | 92.8% | 91.3% | +0.3 ± 0.9 / -1.5 ± 0.9 | 69.1 / 67.6% | 138 / 124 |
+
+Average about +0.6 points: within noise. Blended runs are about 15 minutes per case faster on seeds
+7 and 33. Gathering quality is unchanged, and the relabelled prior is worse on its own.
+
+Tree with blending, seed 21: 96.4% with 3 and 4 steps (plain 95.5 / 96.3), 7.0 steps per case
+(plain 7.9), and the prior alone reaches 93.5% (plain 83.0%). Gathering 60.7 / 68.8 / 74.5%
+(plain 60.7 / 70.2 / 73.7). So with a model whose values are good, relabelling the prior by search
+gives a far better search-free policy; with the neural model's values it gives a worse one. One seed.
+
+Conclusion: reanalyse does not close the neural model's gap on its own data. Pure relabelling is
+harmful, blended is neutral on success for the neural model. It stays in the code, off by default.
+The one clear positive is the tree's prior (93.5% without any search), worth confirming if a fast
+search-free policy is wanted.
 
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
-2. Neural model: value and prior targets depend on its own, weaker play. Reanalyse tried: pure
-   relabelling hurts, blended value targets give +2.2 points on one seed. Confirm across seeds; try
-   relabelling the value only and leaving the prior as gathered.
+2. Neural model on its own data is still 3 to 5 points behind the tree. Reanalyse did not fix it
+   (see above). Untried: the regularised preset with the neural model's own gathering.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.

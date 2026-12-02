@@ -1,0 +1,21 @@
+seed 7 neural, plain: 677 s, 339073 rows, good outcome while gathering, rounds 1/2/3: 0.517 / 0.489 / 0.518
+seed 7 neural, plain                    3 steps success 0.900 false 0.038 badesc 0.061 timeout 0.001 min 137 steps 11.5
+seed 7 neural, plain                    4 steps success 0.900 false 0.026 badesc 0.074 timeout 0.000 min 141 steps 13.4
+seed 7 neural, plain                    prior only success 0.614 steps 11.6
+seed 7 neural, blended 0.5: 853 s, 353702 rows, good outcome while gathering, rounds 1/2/3: 0.517 / 0.486 / 0.516
+seed 7 neural, blended 0.5              3 steps success 0.912 false 0.014 badesc 0.071 timeout 0.003 min 121 steps 11.9
+seed 7 neural, blended 0.5              4 steps success 0.910 false 0.017 badesc 0.072 timeout 0.001 min 124 steps 11.8
+seed 7 neural, blended 0.5              prior only success 0.468 steps 21.3
+seed 33 neural, plain: 648 s, 324546 rows, good outcome while gathering, rounds 1/2/3: 0.523 / 0.581 / 0.566
+seed 33 neural, plain                    3 steps success 0.915 false 0.029 badesc 0.056 timeout 0.000 min 131 steps 9.5
+seed 33 neural, plain                    4 steps success 0.928 false 0.031 badesc 0.040 timeout 0.001 min 138 steps 11.0
+seed 33 neural, plain                    prior only success 0.691 steps 10.8
+seed 33 neural, blended 0.5: 776 s, 336674 rows, good outcome while gathering, rounds 1/2/3: 0.523 / 0.574 / 0.547
+seed 33 neural, blended 0.5              3 steps success 0.918 false 0.027 badesc 0.053 timeout 0.002 min 125 steps 9.7
+seed 33 neural, blended 0.5              4 steps success 0.913 false 0.028 badesc 0.058 timeout 0.001 min 124 steps 10.4
+seed 33 neural, blended 0.5              prior only success 0.676 steps 13.4
+seed 21 tree, blended 0.5: 1239 s, 297442 rows, good outcome while gathering, rounds 1/2/3: 0.607 / 0.688 / 0.745
+seed 21 tree, blended 0.5                3 steps success 0.964 false 0.001 badesc 0.035 timeout 0.000 min 125 steps 6.9
+seed 21 tree, blended 0.5                4 steps success 0.964 false 0.004 badesc 0.032 timeout 0.000 min 124 steps 7.0
+seed 21 tree, blended 0.5                prior only success 0.935 steps 7.5
+done
