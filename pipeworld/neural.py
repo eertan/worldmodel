@@ -29,6 +29,10 @@ UNROLL = 5
 EPOCHS = 12
 BATCH = 1024
 
+# A larger network with regularisation and early stopping: NeuralModel(**REGULARISED).
+# Plans 0 to 3 points better than the defaults and takes about five times as long to fit.
+REGULARISED = dict(epochs=30, patience=3, dropout=0.3, weight_decay=0.05, width=512, encoder_layers=3)
+
 COUNT_CLIP = 10
 PER_ACTION = 5  # numeric input features per action
 # Final outcomes grouped by utility, for the categorical value head.

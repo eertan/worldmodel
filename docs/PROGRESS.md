@@ -726,11 +726,34 @@ cases and scoring as the capacity table above. One-off script, one run per row.
 - All regularised versions take one to two more steps per case than the current model.
 - One world and one run per row; an across-seed check of the larger regularised network is next.
 
+### Across seeds: on the same data the neural model is within 0.4 to 2.3 points of the tree
+
+`results/neural_regularised_seeds.json` (one-off script). In two more default worlds, the tree
+agent gathers the data and all three models are fitted on it. Four-step search, margin 0.02,
+1,000 test cases. The seed 7 column repeats the rows above.
+
+| Model | Seed 7 | Seed 21 | Seed 33 |
+|---|---|---|---|
+| Tree | 92.9% | 96.3% | 96.9% |
+| Neural, current | 89.0% | 95.8% | 93.6% |
+| Neural, larger and regularised (`neural.REGULARISED`) | 91.7% | 95.9% | 94.6% |
+| Tree minus regularised neural | +1.2 | +0.4 ± 0.6 | +2.3 ± 0.6 |
+| Regularised minus current neural | +2.7 | +0.1 ± 0.6 | +1.0 ± 0.7 |
+
+- **The regularised network is never worse than the current one** and gains 0.1 to 2.7 points. It
+  takes about five times as long to fit (about 18 minutes against 3.5), so it is kept as a named
+  preset and the default is unchanged.
+- **The remaining gap to the tree is 0.4 to 2.3 points,** down from 3 to 5 in the sweep.
+- **Much of the sweep's gap came from the data, not the model.** In seed 21 the current neural
+  model scores 95.8% when fitted on the tree agent's data, against 91.7% in the sweep, where it
+  gathered its own. The neural agent's own play makes worse training data than the tree agent's.
+- The seed 7 tree here is the one from an earlier gathering run and scores lower than the sweep's.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
-2. Close the neural model's remaining gap of 3 to 5 points. Wasted steps are fixed by the stopping
-   margin and were not the cause; its false resolutions and unnecessary escalations are.
+2. Neural model: on the tree agent's data the regularised network is within 0.4 to 2.3 points of the
+   tree. Open: why the neural agent's own gathered data is worse, and its extra steps per case.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.
