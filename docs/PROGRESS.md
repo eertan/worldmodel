@@ -749,11 +749,68 @@ agent gathers the data and all three models are fitted on it. Four-step search, 
   gathered its own. The neural agent's own play makes worse training data than the tree agent's.
 - The seed 7 tree here is the one from an earlier gathering run and scores lower than the sweep's.
 
+## Why the neural agent's own gathered data is worse
+
+Default world, seed 21, where the contrast was largest. One-off scripts; default neural settings;
+four-step search with margin 0.02 on 1,000 test cases; one run per cell.
+
+### Cross-fit: the data is worse, and the neural model is more sensitive to it
+
+| Data gathered by | Tree fitted on it | Neural fitted on it |
+|---|---|---|
+| Tree agent | 96.3% | 95.8% |
+| Neural agent | 94.6% | 91.7% |
+| Neural agent, margin 0.02 while gathering | 94.9% | 91.3% |
+
+Using the margin while gathering does not help, so "it learns from its own dithering" is ruled out.
+
+### The gathered rounds
+
+Each round is 6,000 cases played by the latest model with 20% random actions.
+
+| | Tree agent | Neural agent | Neural agent, margin |
+|---|---|---|---|
+| Good outcome, rounds 1 / 2 / 3 | 60.7% / 70.2% / 73.7% | 49.8% / 56.4% / 56.3% | 52.6% / 61.9% / 66.4% |
+| Timeouts, round 3 | 12.1% | 23.5% | 13.7% |
+| `VERIFY_OUTPUT` per case, rounds 1 / 2 / 3 | 1.19 / 0.88 / 0.59 | 0.64 / 0.49 / 0.48 | 0.53 / 0.42 / 0.36 |
+| `APPLY_HOLIDAY_CALENDAR` per case, round 3 | 0.17 | 1.09 | 0.53 |
+
+- The gap opens in round 1, when both models have been fitted on the same scripted data.
+- Without the margin the neural agent stops improving after round 2.
+- The neural agent verifies the output about half as often in round 1.
+
+### Which part is damaged: the stop-and-value estimates and the prior, not the predictions
+
+Two fits of the neural model, one on its own data and one on the tree agent's, with parts swapped
+between them. To allow swapping, imagined states are advanced by the exact belief update.
+
+| Configuration | Success | False resolutions |
+|---|---|---|
+| All parts from the own-data fit | 91.4% | 3.0% |
+| All parts from the tree-agent-data fit | 94.8% | 1.1% |
+| Own-data fit, result predictions swapped in | 91.4% | 3.0% |
+| Own-data fit, prior swapped in | 94.0% | 1.8% |
+| Own-data fit, stop and value estimates swapped in | 94.3% | 1.7% |
+| Tree-agent-data fit, result predictions from own-data fit | 95.0% | 1.0% |
+| Tree-agent-data fit, prior from own-data fit | 94.6% | 2.0% |
+| Tree-agent-data fit, stop and value from own-data fit | 92.8% | 2.9% |
+| Own-data fit, prior shortlist of 6 instead of 3 | 92.3% | 3.6% |
+
+- **The result predictions are unaffected** by which data the model was fitted on. Swapping them
+  changes nothing in either direction.
+- **The stop-and-value estimates carry the damage:** swapping good ones in recovers 2.9 of the
+  3.4 points, and swapping the poor ones into the good fit loses 2.0.
+- **The prior matters in one direction:** a good prior recovers 2.6 points for the poor fit, but
+  the poor prior costs the good fit only 0.2. A good prior seems to steer the search away from the
+  states where the poor value estimates are wrong.
+- These are the parts whose training targets depend on how the gathering agent played: the value
+  target is the final outcome of that agent's own play, and the prior target is its own choice.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
-2. Neural model: on the tree agent's data the regularised network is within 0.4 to 2.3 points of the
-   tree. Open: why the neural agent's own gathered data is worse, and its extra steps per case.
+2. Neural model: its value estimates and prior are trained on its own, weaker play. Try targets that
+   do not depend on how the gathering agent played (relabel them by search with the latest model).
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.
