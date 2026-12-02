@@ -670,6 +670,37 @@ update and re-encoded, as for the tree. Default world seed 7, both models fitted
   wrongly (2.8% against 1.4%).
 - One world and one fitted pair of models.
 
+### Why the tree predicts better in one step: generalisation, not capacity
+
+Question: a neural network is the more flexible model, so why is its one-step error higher? All
+results in this log are on cases the models did not train on. This test also measures training
+error. Same data for every model (the tree agent's, default world seed 7); training error on
+60,000 sampled training rows; held-out error on 3,000 later cases played by the scripted
+policies; planning with four-step search and margin 0.02 on 1,000 test cases. One-off script.
+
+| Model | Result log loss, training | Result log loss, held-out | Close log loss, held-out | Planning success |
+|---|---|---|---|---|
+| Tree | 0.318 | 0.436 | 0.061 | 92.9% |
+| Neural, 12 epochs (current) | 0.362 | 0.451 | 0.072 | 89.0% |
+| Neural, 12 epochs, one-step training only | 0.359 | 0.441 | 0.068 | 88.7% |
+| Neural, 40 epochs | 0.330 | 0.530 | 0.083 | 82.4% |
+| Neural, 40 epochs, width 512, 3-layer encoder | 0.232 | 0.773 | 0.184 | 75.0% |
+
+- **The network can fit the training data far better than the tree** (0.232 against 0.318) when
+  made larger and trained longer.
+- **Doing so makes it much worse on new cases:** held-out error rises from 0.451 to 0.773 and
+  planning success falls from 89.0% to 75.0%, with 8.5% false resolutions. This is overfitting.
+- **The current 12-epoch setting is in effect early stopping,** and is the best of the four.
+- **Training on multi-step rollouts costs little one-step accuracy** (0.451 against 0.441) and
+  does not hurt planning.
+- Caveats: the held-out set contains only scripted-policy play, so its mix of states differs from
+  the training set; the planning results, which do not have that problem, tell the same story.
+  One seed per configuration. No regularisation was tried.
+
+Implication: the neural model's gap is about generalisation at this data size (about 317,000
+transitions). The levers are regularisation (dropout, weight decay, early stopping on held-out
+cases) and more data, not a bigger network.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
