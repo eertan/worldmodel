@@ -43,21 +43,24 @@ _SCALE = np.array([1, 4, 1, 1, 1, 180, 30], dtype=np.float32)
 
 
 class Net(nn.Module):
-    def __init__(self, n_sources, n_extra):
+    def __init__(self, n_sources, n_extra, width=256, encoder_layers=1):
         super().__init__()
         self.last_emb = nn.Embedding(int((N_RESULTS + 1).sum()), 8)
         self.source_emb = nn.Embedding(n_sources, 8)
         n_in = len(_NUMERIC) + PER_ACTION * bf.N_ACT + n_extra + 8 * bf.N_ACT + 8
-        self.encoder = nn.Sequential(nn.Linear(n_in, 256), nn.GELU(), nn.Linear(256, LATENT), nn.LayerNorm(LATENT))
+        body = [nn.Linear(n_in, width), nn.GELU()]
+        for _ in range(encoder_layers - 1):
+            body += [nn.Linear(width, width), nn.GELU()]
+        self.encoder = nn.Sequential(*body, nn.Linear(width, LATENT), nn.LayerNorm(LATENT))
         self.act_emb = nn.Embedding(bf.N_ACT, 16)
         self.pair_emb = nn.Embedding(int(N_RESULTS.sum()), 16)
-        self.transition = nn.Sequential(nn.Linear(LATENT + 33, 256), nn.GELU(), nn.Linear(256, LATENT))
+        self.transition = nn.Sequential(nn.Linear(LATENT + 33, width), nn.GELU(), nn.Linear(width, LATENT))
         self.norm = nn.LayerNorm(LATENT)
-        self.result_head = nn.Sequential(nn.Linear(LATENT, 256), nn.GELU(), nn.Linear(256, bf.N_ACT * R_MAX))
+        self.result_head = nn.Sequential(nn.Linear(LATENT, width), nn.GELU(), nn.Linear(width, bf.N_ACT * R_MAX))
         # close logit, escalate logit, value, then 4 outcome-class logits and the time cost
-        self.stop_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, 8))
-        self.q_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, bf.N_ACT))
-        self.policy_head = nn.Sequential(nn.Linear(LATENT, 128), nn.GELU(), nn.Linear(128, bf.N_ACT))
+        self.stop_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Linear(width // 2, 8))
+        self.q_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Linear(width // 2, bf.N_ACT))
+        self.policy_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Linear(width // 2, bf.N_ACT))
         valid = torch.zeros(bf.N_ACT, R_MAX, dtype=torch.bool)
         for a in Act:
             valid[a, : N_RESULTS[a]] = True
@@ -98,13 +101,14 @@ def _inputs(B):
 
 
 class NeuralModel:
-    def __init__(self, hidden_features=(), seed=0, epochs=EPOCHS, unroll=UNROLL, categorical_value=True):
+    def __init__(self, hidden_features=(), seed=0, epochs=EPOCHS, unroll=UNROLL, categorical_value=True, width=256, encoder_layers=1):
         """With `categorical_value`, the value of carrying on is the expected
         utility over predicted outcome classes minus a predicted time cost,
         instead of a single regressed number."""
         self.hidden = list(hidden_features)
         self.seed, self.epochs, self.unroll = seed, epochs, unroll
         self.categorical_value = categorical_value
+        self.width, self.encoder_layers = width, encoder_layers
 
     def _see(self, B):
         if not self.hidden:
@@ -154,7 +158,7 @@ class NeuralModel:
             ok[: n - k] = episode[k:] == episode[: n - k]
             same.append(torch.from_numpy(ok))
 
-        self.net = net = Net(self.n_sources, numeric.shape[1] - len(_NUMERIC) - PER_ACTION * bf.N_ACT)
+        self.net = net = Net(self.n_sources, numeric.shape[1] - len(_NUMERIC) - PER_ACTION * bf.N_ACT, self.width, self.encoder_layers)
         steps_per_epoch = (n + BATCH - 1) // BATCH
         opt = torch.optim.AdamW(net.parameters(), lr=2e-3, weight_decay=1e-4)
         sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=2e-3, total_steps=self.epochs * steps_per_epoch)
