@@ -132,8 +132,40 @@ def pass_k(cases, play, k=4):
     return {"pass_1": float(np.mean(single)), f"pass_{k}": float(wins.mean()), "n": len(cases)}
 
 
-def train(scripted, agent_rounds, probe=None, rounds_log=None, quiet=False, privileged=False, hidden=(), make_model=None, choose=None):
-    """Fit on scripted play, then repeatedly add the one-step agent's own play and refit."""
+def reanalyse(data, model, deadline, depth=2, prior_k=3, explore=3, blend=1.0, seed=0, chunk=8192):
+    """Relabel the value and prior targets by search with `model`.
+
+    The recorded targets depend on who was playing: `ret` is how that agent's
+    case ended and `planned` is what it chose. Here every stored situation gets
+    instead the value search assigns to carrying on (the best working action)
+    and the action search would choose. The recorded facts (results, minutes,
+    whether closing or escalating was right) are untouched. Every row becomes
+    usable for the value and prior, including rows from the random policy.
+    `blend` below 1 mixes the search value with the recorded return where the
+    recorded return was on-policy."""
+    rng = np.random.default_rng(seed)
+    out = dict(data)
+    n = len(data["action"])
+    value, planned = np.empty(n, dtype=np.float32), np.empty(n, dtype=data["planned"].dtype)
+    for lo in range(0, n, chunk):
+        B = data["B"][lo : lo + chunk]
+        Q = pl.q_values(model, model.start(B), depth, deadline, None, prior_k, explore, rng)
+        # no outcome is worth more than a resolved case or less than a false resolution at the deadline
+        value[lo : lo + chunk] = np.clip(Q[:, bf.WORKING].max(axis=1), bf.U_FALSE_RESOLUTION - bf.TIME_WEIGHT, bf.U_RESOLVED)
+        planned[lo : lo + chunk] = Q.argmax(axis=1)
+    on = data["on_policy"].astype(bool)
+    out["ret"] = np.where(on, blend * value + (1 - blend) * data["ret"], value).astype(data["ret"].dtype)
+    out["planned"] = planned
+    out["on_policy"] = np.ones_like(data["on_policy"])
+    return out
+
+
+def train(scripted, agent_rounds, probe=None, rounds_log=None, quiet=False, privileged=False, hidden=(), make_model=None, choose=None, relabel=None):
+    """Fit on scripted play, then repeatedly add the agent's own play and refit.
+
+    With `relabel` (keyword arguments for `reanalyse`), each refit after the
+    first uses value and prior targets relabelled by search with the previous
+    model, instead of the recorded outcomes and choices."""
     say = (lambda *a: None) if quiet else log
     make_model = make_model or (lambda: OutcomeModel(hidden))
     choose = choose or pl.lookahead(1)  # the agent whose own play is added each round
@@ -147,7 +179,8 @@ def train(scripted, agent_rounds, probe=None, rounds_log=None, quiet=False, priv
                 rounds_log.append({"round": i - 1, "transitions": int(len(data["action"])), "lookahead_1_success": s["success"]})
             say(f"  one-step look-ahead after round {i - 1}: success {s['success']:.1%}")
         data = merge(data, collect_agent(cases, model, choose, eps=0.2, seed=i, batch=256, privileged=privileged))
-        model = make_model().fit(data)
+        fit_on = reanalyse(data, model, cases[0].deadline, seed=i, **relabel) if relabel is not None else data
+        model = make_model().fit(fit_on)
         say(f"round {i}: {len(data['action']):,} transitions after adding the agent's own play")
     return model, data
 

@@ -137,3 +137,16 @@ def test_neural_model_matches_the_planner_interface():
         Q = pl.q_values(model, S, depth, 180, prior_k=4)
         assert Q.shape == (8, bf.N_ACT) and np.isfinite(Q).all()
     assert len(pl.run_agent(world.cases(10), model, pl.lookahead(2, prior_k=4))) == 10
+
+
+def test_reanalyse_relabels_targets_and_leaves_facts_alone(setup):
+    from pipeworld.phase2 import reanalyse
+
+    _, data, model = setup
+    small = {k: v[:300] for k, v in data.items()}
+    out = reanalyse(small, model, 180, depth=1)
+    for k in ("B", "action", "result", "minutes", "close_ok", "esc_ok", "episode"):
+        assert (out[k] == small[k]).all()
+    assert out["on_policy"].all() and out["ret"].shape == small["ret"].shape
+    assert out["ret"].max() <= bf.U_RESOLVED + 1e-6 and out["ret"].min() >= bf.U_FALSE_RESOLUTION - bf.TIME_WEIGHT - 1e-6
+    assert set(np.unique(out["planned"])) <= set(range(bf.N_ACT))
