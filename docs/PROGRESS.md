@@ -423,6 +423,63 @@ Process notes: one commit message ("Add exploration to prior-guided data gatheri
 change whose patch had failed to apply; the next commit corrects it. The three-way exact tie
 noted in the gate section did not recur.
 
+## Sweep: both models with the prior-guided planner across worlds
+
+`python -m pipeworld.sweep results/sweep_default.json default` (about 70 minutes on four cores).
+In each world each model gathers its own three training rounds (two-step prior-guided search with
+three random extra actions per decision) and is tested on 1,000 later cases. Per-case results are
+in the JSON file. The neural model uses the rescaled per-action inputs (log-scaled counts and
+recency, plus flags for "just done"); in a separate test on 500 cases those cut its time per case
+from 153 to 130 minutes and its steps from 14.8 to 12.9, with success unchanged within noise.
+
+### Default world, three seeds
+
+Success rate (1,000 test cases per seed):
+
+| Policy | Seed 7 | Seed 21 | Seed 33 |
+|---|---|---|---|
+| Oracle | 96.6% | 98.6% | 98.3% |
+| Runbook | 77.3% | 79.4% | 77.5% |
+| Tree, prior only | 78.6% | 83.0% | 78.4% |
+| Tree, 1 step | 90.7% | 91.3% | 87.8% |
+| Tree, 3 steps | 95.6% | 95.5% | 96.4% |
+| Tree, 4 steps | 95.5% | 96.3% | 96.9% |
+| Neural, prior only | 74.9% | 67.3% | 69.9% |
+| Neural, 1 step | 78.3% | 86.4% | 83.6% |
+| Neural, 3 steps | 88.3% | 91.6% | 92.7% |
+| Neural, 4 steps | 90.6% | 91.7% | 93.6% |
+
+Differences on the same cases (± one standard error):
+
+| Comparison | Seed 7 | Seed 21 | Seed 33 |
+|---|---|---|---|
+| Tree, 4 steps minus runbook | +18.2 ± 1.3 | +16.9 ± 1.4 | +19.4 ± 1.3 |
+| Neural, 4 steps minus runbook | +13.3 ± 1.4 | +12.3 ± 1.4 | +16.1 ± 1.3 |
+| Tree minus neural, 4 steps | +4.9 ± 0.8 | +4.6 ± 0.9 | +3.3 ± 0.8 |
+| Tree, 3 steps minus 1 step | +4.9 ± 0.8 | +4.2 ± 0.8 | +8.6 ± 1.0 |
+| Tree, 4 steps minus 3 steps | −0.1 ± 0.4 | +0.8 ± 0.5 | +0.5 ± 0.5 |
+| Neural, 3 steps minus 1 step | +10.0 ± 1.3 | +5.2 ± 1.1 | +9.1 ± 1.1 |
+| Neural, 4 steps minus 3 steps | +2.3 ± 0.9 | +0.1 ± 0.7 | +0.9 ± 0.7 |
+
+How the two models differ at 4 steps (range over the three seeds):
+
+| | Tree | Neural |
+|---|---|---|
+| False resolutions | 0.3% to 0.4% | 1.9% to 2.6% |
+| Unnecessary escalations | 2.7% to 4.1% | 3.8% to 7.4% |
+| Steps per case | 7.5 to 9.0 | 13.8 to 17.6 |
+| Minutes per case | 118 to 130 | 140 to 147 |
+
+- **The 95% holds up.** The tree model scores 95.5% to 96.9% at four steps in all three worlds,
+  1 to 2 points under the oracle and 17 to 19 points over the runbook.
+- **Look-ahead is what earns it.** Going from one step to three adds 4 to 9 points for the tree
+  and 5 to 10 for the neural model. A fourth step adds at most about 1 point for the tree.
+- **The neural model is consistently 3 to 5 points behind,** takes roughly twice the steps, and
+  closes about 2% of cases wrongly where the tree closes about 0.3%. Its policy prior alone is
+  also weaker than the tree's (67% to 75% against 78% to 83%).
+- The seed 7 baselines differ slightly from the earlier table (runbook 77.3% against 75.1%)
+  because this script draws a different set of test cases from the same world.
+
 ## Next
 
 1. Repeat the new planner across seeds and in the realistic and tight-deadline settings, for both
