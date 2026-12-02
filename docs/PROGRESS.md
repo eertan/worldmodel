@@ -620,11 +620,35 @@ Check of margin 0.02 on cases 501 to 1,000, which were not used to choose it:
   earlier gathering run, which scores lower than the sweep's. A rerun of the default sweep with
   margin rows is the across-seed check.
 
+### Across seeds: the margin saves time, not cases
+
+`results/sweep_default_margin.json`: the default sweep rerun with margin rows (the rows without a
+margin reproduce the earlier run exactly). Each model gathered its own data. Four-step search:
+
+| | Seed 7 | Seed 21 | Seed 33 |
+|---|---|---|---|
+| Neural success, no margin | 90.6% | 91.7% | 93.6% |
+| Neural success, margin 0.02 | 91.3% | 91.7% | 93.6% |
+| Neural steps, no margin → margin | 17.6 → 11.6 | 13.8 → 9.8 | 15.4 → 10.3 |
+| Neural minutes, no margin → margin | 142 → 124 | 140 → 126 | 147 → 125 |
+| Tree success, no margin | 95.5% | 96.3% | 96.9% |
+| Tree success, margin 0.02 | 95.4% | 96.3% | 96.9% |
+| Tree steps, no margin → margin | 7.5 → 7.3 | 7.9 → 7.4 | 9.0 → 8.0 |
+| Tree minus neural, both with margin | +4.1 ± 0.8 | +4.6 ± 0.9 | +3.3 ± 0.8 |
+
+- **The step and time saving holds in every world:** the neural agent takes 4 to 6 fewer steps and
+  14 to 22 fewer minutes per case.
+- **The success gain does not hold.** It is 0 to +0.7 points here, against +2.4 to +3.0 in the
+  single-world check above. That check used a neural model fitted on the tree agent's data; models
+  that gathered their own data seem to waste steps without running out of time.
+- **The gap to the tree stays at 3 to 5 points,** so wasted steps were not its cause. What remains
+  is the neural model's false resolutions (about 2% against 0.3%) and unnecessary escalations.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
-2. Close the neural model's remaining gap of about 4 points. The wasted steps are mostly fixed by
-   the stopping margin; confirm across seeds, then look at its false resolutions and weaker prior.
+2. Close the neural model's remaining gap of 3 to 5 points. Wasted steps are fixed by the stopping
+   margin and were not the cause; its false resolutions and unnecessary escalations are.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.
