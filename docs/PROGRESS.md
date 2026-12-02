@@ -534,10 +534,45 @@ At 4 steps:
   under the tight deadline. Its false resolutions (3% to 4%) and extra steps persist everywhere.
 - **One world seed per hard setting,** so these three columns are single runs.
 
+## Memory gate rerun with the prior-guided planner
+
+`python -m pipeworld.gate results/gate_prior_planner.json` and the same with a 120-minute
+deadline (`results/gate_prior_planner_deadline_120.json`). Tree model, realistic world, two
+seeds, 1,000 test cases each, three-step prior-guided look-ahead. This was the agreed checkpoint:
+build memory here only if perfect knowledge of each source's current habits is worth 3 to 5
+points or a clear saving in time.
+
+| Variant | Seed 7 | Seed 21 | Seed 7, 2 hours | Seed 21, 2 hours |
+|---|---|---|---|---|
+| Oracle | 93.1% | 92.2% | 79.4% | 78.6% |
+| Runbook | 71.2% | 70.4% | 52.5% | 53.1% |
+| No source knowledge | 91.0% | 90.2% | 70.6% | 72.2% |
+| Source identity only | 89.4% | 86.7% | 67.4% | 69.0% |
+| Source identity and perfect habits | 88.5% | 88.6% | 68.2% | 68.8% |
+| Perfect habits, no identity | 91.6% | 90.3% | 69.8% | 69.8% |
+| Perfect habits minus no source knowledge | +0.6 ± 0.9 | +0.1 ± 0.8 | −0.8 ± 1.1 | −2.4 ± 1.0 |
+
+| | Seed 7 | Seed 21 | Seed 7, 2 hours | Seed 21, 2 hours |
+|---|---|---|---|---|
+| Result log loss, no source knowledge | 0.460 | 0.460 | 0.480 | 0.474 |
+| Result log loss, perfect habits | 0.421 | 0.412 | 0.439 | 0.419 |
+| Minutes per case, no source knowledge | 129 | 100 | 91 | 91 |
+| Minutes per case, perfect habits | 112 | 106 | 89 | 90 |
+
+- **Same answer as before.** Knowing each source's habits perfectly lowers forecast loss by 8% to
+  12% and changes the success rate by between −2.4 and +0.6 points. The gate is not met.
+- **No consistent time saving:** 17 minutes faster in one world, 6 slower in another, level under
+  the tight deadline.
+- **Source identity still hurts** by 2 to 4 points when habits keep changing.
+- **Decision stands:** memory is not built for pipeline triage. The memory hypothesis stays open
+  for a domain where history is the only information.
+- Not run with the neural model: it trails the tree in this world and the gate asks what the
+  information is worth, which the stronger model answers better.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
 2. Close the neural model's remaining gap: it wastes steps and closes 2% to 4% of cases wrongly.
-3. Rerun the memory gate on the new planner (agreed checkpoint; expected to look similar).
+3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.

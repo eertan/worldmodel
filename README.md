@@ -10,7 +10,7 @@ default simulated world (1,000 held-out cases each), the tree-based model with t
 planner solves 95.5% to 96.9% and the neural latent model 90.6% to 93.6%, against 77% to 79% for a
 scripted runbook and 97% to 99% for an oracle that reads the hidden causes. In harder worlds
 (heavy noise, 60 changing sources, a two-hour deadline) the tree model stays 21 to 23 points
-above the runbook. Three tests found that memory of source habits would not improve
+above the runbook. Four tests found that memory of source habits would not improve
 decisions in this domain, so memory is not built here. Decisions, results and caveats are logged in
 [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
