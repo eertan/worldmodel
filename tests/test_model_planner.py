@@ -88,6 +88,14 @@ def test_prior_guided_search_only_picks_actions_the_prior_allows(setup):
             assert pi[i, a] >= np.sort(pi[i, bf.WORKING])[-4]
 
 
+def test_a_large_margin_makes_the_agent_stop_at_once(setup):
+    _, data, model = setup
+    B = data["B"][:40]
+    stops = (Act.CLOSE_CASE, Act.ESCALATE)
+    assert all(a in stops for a in pl.lookahead(1, margin=5.0)(model, B, 180))
+    assert (pl.lookahead(1, margin=0.0)(model, B, 180) == pl.lookahead(1)(model, B, 180)).all()
+
+
 def test_predictable_checks_are_ruled_out(setup):
     _, data, model = setup
     B = data["B"][:200]

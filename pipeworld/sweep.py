@@ -35,6 +35,7 @@ GROUPS = {
     ),
 }
 N_TEST = 1000
+MARGIN = 0.02  # chosen on 500 cases of the default world, seed 7; see docs/PROGRESS.md
 
 
 def run_world(label, seed, knobs):
@@ -50,7 +51,7 @@ def run_world(label, seed, knobs):
         out["policies"][name] = s
         out["per_case_success"][name] = [int(o.success) for o in outcomes]
         log(
-            f"{label} | {name:<22} success {s['success']:.1%}  false {s['false_resolution']:.1%}  "
+            f"{label} | {name:<24} success {s['success']:.1%}  false {s['false_resolution']:.1%}  "
             f"bad-esc {s['unnecessary_escalation']:.1%}  timeout {s['timeout']:.1%}  "
             f"{s['minutes']:.0f} min  {s['steps']:.1f} steps"
         )
@@ -66,6 +67,9 @@ def run_world(label, seed, knobs):
         record(f"{name}, prior only", pl.run_agent(test, model, pl.follow_prior, batch=64))
         for depth in (1, 3, 4):
             record(f"{name}, {depth} steps", pl.run_agent(test, model, pl.lookahead(depth, prior_k=PRIOR_K), batch=64))
+        for depth in (3, 4):
+            choose = pl.lookahead(depth, prior_k=PRIOR_K, margin=MARGIN)
+            record(f"{name}, {depth} steps, margin", pl.run_agent(test, model, choose, batch=64))
     ok = out["per_case_success"]
     out["paired"] = {
         f"{a} minus {b}": paired(ok[a], ok[b])
@@ -79,6 +83,9 @@ def run_world(label, seed, knobs):
             ("neural, 4 steps", "neural, 3 steps"),
             ("neural, 3 steps", "neural, 1 steps"),
             ("neural, 3 steps", "neural, prior only"),
+            ("tree, 4 steps, margin", "tree, 4 steps"),
+            ("neural, 4 steps, margin", "neural, 4 steps"),
+            ("tree, 4 steps, margin", "neural, 4 steps, margin"),
         )
     }
     for k, v in out["paired"].items():

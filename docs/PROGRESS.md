@@ -569,10 +569,62 @@ points or a clear saving in time.
 - Not run with the neural model: it trails the tree in this world and the gate asks what the
   information is worth, which the stronger model answers better.
 
+## Why the neural agent wastes steps, and a stopping margin
+
+Diagnosis on the default world (seed 7), with the neural model fitted on the tree agent's data
+and three-step prior-guided search over 500 test cases:
+
+- **35% of the neural agent's decisions (2,247 of 6,475) were taken in a state where closing was
+  already correct.** Its own close probability there was high (median 0.96). It carried on with
+  cheap actions instead: `CHECK_UPSTREAM` 730 times, `APPLY_HOLIDAY_CALENDAR` 615, `VERIFY_OUTPUT`
+  269, `REFRESH_FX` 239, `RERUN_JOB` 200.
+- **Its close probability is not the problem.** On those states it is about as well calibrated as
+  the tree's (log loss 0.072 against 0.067).
+- **The cause is that a pointless action is nearly free.** A 5-minute check costs about 0.003
+  under the objective. The neural model correctly predicts that such a check leaves the close
+  probability unchanged (average shift under 0.01). The search then takes the best of several
+  noisy estimates after the check, and that small upward bias outweighs 0.003.
+- **The tree model avoids this by an accident of its training data.** Its close probability falls
+  after an imagined pointless action (by 0.01 to 0.10), because in the data, states where an agent
+  kept going after the case was fixed were rare and unusual. That is a bias, though a useful one.
+
+Fix: `lookahead(..., margin=m)`. A further action is taken only if it looks better than stopping
+now by at least `m`. This is a planner setting. The objective used to score outcomes is unchanged.
+
+Choosing the margin (neural model, 3 steps, cases 1 to 500):
+
+| Margin | Success | Steps per case | Minutes per case |
+|---|---|---|---|
+| 0 | 86.8% | 12.9 | 130 |
+| 0.005 | 88.6% | 11.0 | 121 |
+| 0.01 | 89.6% | 10.2 | 116 |
+| 0.02 | 90.4% | 9.5 | 112 |
+| 0.04 | 90.2% | 9.0 | 108 |
+
+Check of margin 0.02 on cases 501 to 1,000, which were not used to choose it:
+
+| Model | Search | Success, no margin | Success, margin 0.02 | Difference | Steps, no margin | Steps, margin |
+|---|---|---|---|---|---|---|
+| Neural | 3 steps | 84.6% | 87.0% | +2.4 ± 0.8 | 13.0 | 9.3 |
+| Neural | 4 steps | 84.6% | 87.6% | +3.0 ± 0.8 | 13.6 | 9.8 |
+| Tree | 3 steps | 91.6% | 91.2% | −0.4 ± 0.3 | 8.3 | 7.8 |
+| Tree | 4 steps | 92.0% | 92.0% | 0.0 | 8.6 | 8.2 |
+
+- **The margin removes most of the neural model's extra steps** (about 13 down to under 10, and
+  about 19 fewer minutes per case) and adds 2 to 3 points of success, because fewer cases run
+  out of time and get escalated.
+- **It does nothing for the tree model's success** and trims its steps slightly.
+- **The neural model is still about 4 points behind the tree** with the margin (4.4 ± 1.3 at
+  four steps on these 500 cases).
+- Caveats: one world and one pair of fitted models. The tree model here is the one saved from an
+  earlier gathering run, which scores lower than the sweep's. A rerun of the default sweep with
+  margin rows is the across-seed check.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
-2. Close the neural model's remaining gap: it wastes steps and closes 2% to 4% of cases wrongly.
+2. Close the neural model's remaining gap of about 4 points. The wasted steps are mostly fixed by
+   the stopping margin; confirm across seeds, then look at its false resolutions and weaker prior.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.

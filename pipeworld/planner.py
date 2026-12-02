@@ -110,11 +110,18 @@ def q_values(model, B, depth, deadline, beam=None, prior_k=None, explore=0, rng=
     return Q
 
 
-def lookahead(depth, beam=None, prior_k=None, explore=0, seed=0):
+def lookahead(depth, beam=None, prior_k=None, explore=0, seed=0, margin=0.0):
+    """`margin` is how much better than stopping now a further action must look
+    before it is taken. A cheap action that cannot change the outcome costs
+    almost nothing under the objective, so estimation noise alone can make it
+    look marginally better than closing; the margin breaks that tie."""
     rng = np.random.default_rng(seed)
 
     def choose(model, B, deadline):
-        return q_values(model, model.start(B), depth, deadline, beam, prior_k, explore, rng).argmax(axis=1)
+        Q = q_values(model, model.start(B), depth, deadline, beam, prior_k, explore, rng)
+        if margin:
+            Q[:, bf.WORKING] -= margin
+        return Q.argmax(axis=1)
 
     choose.__name__ = f"lookahead_{depth}" + (f"_beam{beam}" if beam else "") + (f"_prior{prior_k}" if prior_k else "")
     return choose
