@@ -701,6 +701,31 @@ Implication: the neural model's gap is about generalisation at this data size (a
 transitions). The levers are regularisation (dropout, weight decay, early stopping on held-out
 cases) and more data, not a bigger network.
 
+### Regularisation closes most of the neural model's gap
+
+`NeuralModel` now takes `dropout`, `weight_decay`, and `patience` (early stopping on 10% of the
+training episodes, keeping the best epoch's weights). Defaults are unchanged. Same data, test
+cases and scoring as the capacity table above. One-off script, one run per row.
+
+| Model | Result log loss, training | Result log loss, held-out | Close log loss, held-out | Planning success | Steps per case |
+|---|---|---|---|---|---|
+| Tree | 0.318 | 0.436 | 0.061 | 92.9% | 8.1 |
+| Neural, current (no regularisation) | 0.362 | 0.451 | 0.072 | 89.0% | 9.8 |
+| 12 epochs, dropout 0.1 | 0.369 | 0.439 | 0.067 | 89.5% | 11.0 |
+| 12 epochs, dropout 0.2, weight decay 0.05 | 0.376 | 0.433 | 0.066 | 89.4% | 12.0 |
+| Early stopping (23 epochs), dropout 0.2, weight decay 0.05 | 0.371 | 0.441 | 0.068 | 89.5% | 11.5 |
+| Width 512, 3-layer encoder, early stopping (20 epochs), dropout 0.3, weight decay 0.05 | 0.378 | 0.443 | 0.069 | 91.7% | 10.9 |
+
+- **One-step accuracy now matches the tree.** Every regularised version has held-out result error
+  of 0.433 to 0.443 against the tree's 0.436, with higher training error than before.
+- **Planning improves most with the larger regularised network:** 91.7% against 89.0% for the
+  current model and 92.9% for the tree. The same larger network without regularisation scored
+  75.0%.
+- **The small regularised networks gain only half a point in planning** despite the better
+  one-step error, so one-step error does not fully explain planning quality.
+- All regularised versions take one to two more steps per case than the current model.
+- One world and one run per row; an across-seed check of the larger regularised network is next.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
