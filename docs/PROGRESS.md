@@ -480,11 +480,64 @@ How the two models differ at 4 steps (range over the three seeds):
 - The seed 7 baselines differ slightly from the earlier table (runbook 77.3% against 75.1%)
   because this script draws a different set of test cases from the same world.
 
+### Harder worlds
+
+`python -m pipeworld.sweep results/sweep_hard.json hard` (about 70 minutes). World seed 7,
+1,000 test cases each. In the two realistic worlds both models are fit without source identity,
+as the earlier gate found it hurts there.
+
+| Policy | 3x observation noise | Realistic (60 changing sources) | Realistic, 2-hour deadline |
+|---|---|---|---|
+| Oracle | 96.6% | 92.2% | 77.2% |
+| Runbook | 72.3% | 71.4% | 49.5% |
+| Tree, prior only | 81.4% | 87.1% | 62.9% |
+| Tree, 1 step | 81.8% | 87.3% | 50.3% |
+| Tree, 3 steps | 94.6% | 92.4% | 71.3% |
+| Tree, 4 steps | 94.9% | 92.5% | 72.3% |
+| Neural, prior only | 64.3% | 63.2% | 56.4% |
+| Neural, 1 step | 67.8% | 79.9% | 64.3% |
+| Neural, 3 steps | 87.8% | 85.7% | 71.5% |
+| Neural, 4 steps | 88.6% | 86.8% | 71.5% |
+
+Differences on the same cases (± one standard error):
+
+| Comparison | 3x noise | Realistic | Realistic, 2 hours |
+|---|---|---|---|
+| Tree, 4 steps minus runbook | +22.6 ± 1.4 | +21.1 ± 1.4 | +22.8 ± 1.6 |
+| Neural, 4 steps minus runbook | +16.3 ± 1.5 | +15.4 ± 1.5 | +22.0 ± 1.5 |
+| Tree minus neural, 4 steps | +6.3 ± 1.0 | +5.7 ± 0.9 | +0.8 ± 1.1 |
+| Tree, 3 steps minus 1 step | +12.8 ± 1.1 | +5.1 ± 0.9 | +21.0 ± 1.5 |
+| Neural, 3 steps minus 1 step | +20.0 ± 1.5 | +5.8 ± 1.2 | +7.2 ± 1.2 |
+
+At 4 steps:
+
+| | 3x noise | Realistic | Realistic, 2 hours |
+|---|---|---|---|
+| Tree: false resolutions | 0.6% | 1.7% | 4.3% |
+| Neural: false resolutions | 3.9% | 3.3% | 3.5% |
+| Tree: unnecessary escalations | 4.4% | 3.9% | 17.7% |
+| Neural: unnecessary escalations | 7.5% | 8.2% | 18.8% |
+| Tree: steps per case | 9.6 | 9.6 | 8.4 |
+| Neural: steps per case | 16.9 | 16.5 | 11.8 |
+
+- **The tree model is at or near the oracle outside the tight deadline:** 94.9% against 96.6%
+  under heavy noise, and 92.5% against 92.2% in the realistic world. The oracle is a scripted
+  policy that reads the hidden faults, not an upper bound, so matching it is possible.
+- **The tight deadline is no longer a failure case.** With the old planner the tree model scored
+  56.1% against the runbook's 52.5% there. With the new planner both models score about 72%,
+  against 49.5% for the runbook and 77.2% for the oracle. They still escalate 18% of cases that
+  could have been fixed; under the objective that costs 0 against −0.5 for a timeout.
+- **One-step search can be worse than no search.** Under the tight deadline the tree with one step
+  scores 50.3%, below its own prior (62.9%), because it escalates 43% of cases unnecessarily.
+  Three steps recover 21 points. Short look-ahead cannot see that a fix is reachable in time.
+- **The neural model trails by about 6 points in the noisy and realistic worlds** and is level
+  under the tight deadline. Its false resolutions (3% to 4%) and extra steps persist everywhere.
+- **One world seed per hard setting,** so these three columns are single runs.
+
 ## Next
 
-1. Repeat the new planner across seeds and in the realistic and tight-deadline settings, for both
-   models, with per-case results saved.
-2. Close the neural model's remaining gap: it still wastes steps.
+1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
+2. Close the neural model's remaining gap: it wastes steps and closes 2% to 4% of cases wrongly.
 3. Rerun the memory gate on the new planner (agreed checkpoint; expected to look similar).
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.
