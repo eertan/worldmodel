@@ -43,24 +43,24 @@ _SCALE = np.array([1, 4, 1, 1, 1, 180, 30], dtype=np.float32)
 
 
 class Net(nn.Module):
-    def __init__(self, n_sources, n_extra, width=256, encoder_layers=1):
+    def __init__(self, n_sources, n_extra, width=256, encoder_layers=1, dropout=0.0):
         super().__init__()
         self.last_emb = nn.Embedding(int((N_RESULTS + 1).sum()), 8)
         self.source_emb = nn.Embedding(n_sources, 8)
         n_in = len(_NUMERIC) + PER_ACTION * bf.N_ACT + n_extra + 8 * bf.N_ACT + 8
-        body = [nn.Linear(n_in, width), nn.GELU()]
+        body = [nn.Linear(n_in, width), nn.GELU(), nn.Dropout(dropout)]
         for _ in range(encoder_layers - 1):
-            body += [nn.Linear(width, width), nn.GELU()]
+            body += [nn.Linear(width, width), nn.GELU(), nn.Dropout(dropout)]
         self.encoder = nn.Sequential(*body, nn.Linear(width, LATENT), nn.LayerNorm(LATENT))
         self.act_emb = nn.Embedding(bf.N_ACT, 16)
         self.pair_emb = nn.Embedding(int(N_RESULTS.sum()), 16)
         self.transition = nn.Sequential(nn.Linear(LATENT + 33, width), nn.GELU(), nn.Linear(width, LATENT))
         self.norm = nn.LayerNorm(LATENT)
-        self.result_head = nn.Sequential(nn.Linear(LATENT, width), nn.GELU(), nn.Linear(width, bf.N_ACT * R_MAX))
+        self.result_head = nn.Sequential(nn.Linear(LATENT, width), nn.GELU(), nn.Dropout(dropout), nn.Linear(width, bf.N_ACT * R_MAX))
         # close logit, escalate logit, value, then 4 outcome-class logits and the time cost
-        self.stop_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Linear(width // 2, 8))
-        self.q_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Linear(width // 2, bf.N_ACT))
-        self.policy_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Linear(width // 2, bf.N_ACT))
+        self.stop_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Dropout(dropout), nn.Linear(width // 2, 8))
+        self.q_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Dropout(dropout), nn.Linear(width // 2, bf.N_ACT))
+        self.policy_head = nn.Sequential(nn.Linear(LATENT, width // 2), nn.GELU(), nn.Dropout(dropout), nn.Linear(width // 2, bf.N_ACT))
         valid = torch.zeros(bf.N_ACT, R_MAX, dtype=torch.bool)
         for a in Act:
             valid[a, : N_RESULTS[a]] = True
@@ -101,14 +101,20 @@ def _inputs(B):
 
 
 class NeuralModel:
-    def __init__(self, hidden_features=(), seed=0, epochs=EPOCHS, unroll=UNROLL, categorical_value=True, width=256, encoder_layers=1):
+    def __init__(self, hidden_features=(), seed=0, epochs=EPOCHS, unroll=UNROLL, categorical_value=True, width=256, encoder_layers=1,
+                 dropout=0.0, weight_decay=1e-4, patience=None, validation=0.1):
         """With `categorical_value`, the value of carrying on is the expected
         utility over predicted outcome classes minus a predicted time cost,
-        instead of a single regressed number."""
+        instead of a single regressed number.
+
+        With `patience`, a share `validation` of the training episodes is set
+        aside; training stops once the loss on them has not improved for
+        `patience` epochs, and the weights from the best epoch are kept."""
         self.hidden = list(hidden_features)
         self.seed, self.epochs, self.unroll = seed, epochs, unroll
         self.categorical_value = categorical_value
         self.width, self.encoder_layers = width, encoder_layers
+        self.dropout, self.weight_decay, self.patience, self.validation = dropout, weight_decay, patience, validation
 
     def _see(self, B):
         if not self.hidden:
@@ -158,51 +164,85 @@ class NeuralModel:
             ok[: n - k] = episode[k:] == episode[: n - k]
             same.append(torch.from_numpy(ok))
 
-        self.net = net = Net(self.n_sources, numeric.shape[1] - len(_NUMERIC) - PER_ACTION * bf.N_ACT, self.width, self.encoder_layers)
-        steps_per_epoch = (n + BATCH - 1) // BATCH
-        opt = torch.optim.AdamW(net.parameters(), lr=2e-3, weight_decay=1e-4)
+        self.net = net = Net(self.n_sources, numeric.shape[1] - len(_NUMERIC) - PER_ACTION * bf.N_ACT, self.width, self.encoder_layers, self.dropout)
+        rows_train, rows_val = torch.arange(n), None
+        if self.patience:
+            ids = np.unique(episode)
+            held = np.random.default_rng(self.seed).choice(ids, max(1, int(len(ids) * self.validation)), replace=False)
+            is_val = np.isin(episode, held)
+            rows_train, rows_val = torch.from_numpy(np.flatnonzero(~is_val)), torch.from_numpy(np.flatnonzero(is_val))
+        n_train = len(rows_train)
+        steps_per_epoch = (n_train + BATCH - 1) // BATCH
+        opt = torch.optim.AdamW(net.parameters(), lr=2e-3, weight_decay=self.weight_decay)
         sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=2e-3, total_steps=self.epochs * steps_per_epoch)
         gen = torch.Generator().manual_seed(self.seed)
+
+        def batch_loss(t):
+            z = net.encode(numeric[t], last[t], source[t])
+            loss = 0.0
+            for k in range(self.unroll):
+                rows = (t + k).clamp(max=n - 1)
+                w = same[k][t]
+                norm = w.sum().clamp(min=1)
+                logits = net.result_logits(z)[torch.arange(len(t)), t_action[rows]]
+                ce = F.cross_entropy(logits, t_result[rows], reduction="none")
+                stop = net.stop_head(z)
+                q = net.q_head(z).gather(1, t_action[rows][:, None])[:, 0]
+                on = t_on[rows]
+                loss = loss + (
+                    (w * t_multi[rows] * ce).sum()
+                    + (w * F.binary_cross_entropy_with_logits(stop[:, 0], t_close[rows], reduction="none")).sum()
+                    + (w * F.binary_cross_entropy_with_logits(stop[:, 1], t_esc[rows], reduction="none")).sum()
+                    + (w * on * (stop[:, 2] - t_ret[rows]) ** 2).sum()
+                    + (w * on * F.cross_entropy(stop[:, 3:7], t_cls[rows], reduction="none")).sum()
+                    + (w * on * (stop[:, 7] - t_cost[rows]) ** 2).sum()
+                    + 0.5 * (w * on * (q - t_ret[rows]) ** 2).sum()
+                    + (w * on * F.cross_entropy(net.policy_head(z), t_planned[rows], reduction="none")).sum()
+                ) / norm
+                z = net.step(z, t_action[rows], t_pair[rows], t_hours[rows])
+                nxt = (t + k + 1).clamp(max=n - 1)
+                with torch.no_grad():
+                    training = net.training
+                    net.eval()  # the target is encoded without dropout
+                    target = net.encode(numeric[nxt], last[nxt], source[nxt])
+                    net.train(training)
+                w_next = same[k + 1][t]
+                loss = loss + 0.5 * (w_next * ((z - target) ** 2).mean(dim=1)).sum() / w_next.sum().clamp(min=1)
+            return loss
+
+        best, best_state, stale = float("inf"), None, 0
+        self.epochs_run = 0
         for epoch in range(self.epochs):
-            perm = torch.randperm(n, generator=gen)
+            net.train()
+            perm = rows_train[torch.randperm(n_train, generator=gen)]
             total = 0.0
-            for i in range(0, n, BATCH):
-                t = perm[i : i + BATCH]
-                z = net.encode(numeric[t], last[t], source[t])
-                loss = 0.0
-                for k in range(self.unroll):
-                    rows = (t + k).clamp(max=n - 1)
-                    w = same[k][t]
-                    norm = w.sum().clamp(min=1)
-                    logits = net.result_logits(z)[torch.arange(len(t)), t_action[rows]]
-                    ce = F.cross_entropy(logits, t_result[rows], reduction="none")
-                    stop = net.stop_head(z)
-                    q = net.q_head(z).gather(1, t_action[rows][:, None])[:, 0]
-                    on = t_on[rows]
-                    loss = loss + (
-                        (w * t_multi[rows] * ce).sum()
-                        + (w * F.binary_cross_entropy_with_logits(stop[:, 0], t_close[rows], reduction="none")).sum()
-                        + (w * F.binary_cross_entropy_with_logits(stop[:, 1], t_esc[rows], reduction="none")).sum()
-                        + (w * on * (stop[:, 2] - t_ret[rows]) ** 2).sum()
-                        + (w * on * F.cross_entropy(stop[:, 3:7], t_cls[rows], reduction="none")).sum()
-                        + (w * on * (stop[:, 7] - t_cost[rows]) ** 2).sum()
-                        + 0.5 * (w * on * (q - t_ret[rows]) ** 2).sum()
-                        + (w * on * F.cross_entropy(net.policy_head(z), t_planned[rows], reduction="none")).sum()
-                    ) / norm
-                    z = net.step(z, t_action[rows], t_pair[rows], t_hours[rows])
-                    nxt = (t + k + 1).clamp(max=n - 1)
-                    with torch.no_grad():
-                        target = net.encode(numeric[nxt], last[nxt], source[nxt])
-                    w_next = same[k + 1][t]
-                    loss = loss + 0.5 * (w_next * ((z - target) ** 2).mean(dim=1)).sum() / w_next.sum().clamp(min=1)
+            for i in range(0, n_train, BATCH):
+                loss = batch_loss(perm[i : i + BATCH])
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
                 nn.utils.clip_grad_norm_(net.parameters(), 5.0)
                 opt.step()
                 sched.step()
                 total += loss.item()
+            self.epochs_run = epoch + 1
+            message = f"    epoch {epoch + 1}/{self.epochs}: loss {total / steps_per_epoch:.4f}"
+            if rows_val is not None:
+                net.eval()
+                with torch.no_grad():
+                    parts = [batch_loss(rows_val[i : i + 4 * BATCH]).item() * len(rows_val[i : i + 4 * BATCH]) for i in range(0, len(rows_val), 4 * BATCH)]
+                val = sum(parts) / len(rows_val)
+                message += f"  validation {val:.4f}"
+                if val < best:
+                    best, stale = val, 0
+                    best_state = {k: v.clone() for k, v in net.state_dict().items()}
+                else:
+                    stale += 1
             if log:
-                log(f"    epoch {epoch + 1}/{self.epochs}: loss {total / steps_per_epoch:.4f}")
+                log(message)
+            if rows_val is not None and stale >= self.patience:
+                break
+        if best_state is not None:
+            net.load_state_dict(best_state)
         net.eval()
         return self
 
