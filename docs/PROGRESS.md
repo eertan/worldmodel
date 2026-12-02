@@ -806,11 +806,50 @@ between them. To allow swapping, imagined states are advanced by the exact belie
 - These are the parts whose training targets depend on how the gathering agent played: the value
   target is the final outcome of that agent's own play, and the prior target is its own choice.
 
+## Reanalyse: relabelling value and prior targets by search
+
+`phase2.reanalyse` relabels every stored situation before each refit, using two-step look-ahead with
+the previous model: the value target becomes what search says carrying on is worth, the prior target
+becomes what search would choose. Facts (results, minutes, whether closing was right) are untouched.
+`blend` mixes the search value with the recorded outcome for rows from the agent's own play. Off by
+default (`train(..., relabel=None)`).
+
+Default world, seed 21, each model gathering its own data, 1,000 test cases, margin 0.02:
+
+| Run | 3 steps | 4 steps | Prior only | Steps per case | Good outcome while gathering, rounds 1/2/3 |
+|---|---|---|---|---|---|
+| Neural, no reanalyse (reference) | 91.6% | 91.7% | 67.3% | about 12 to 14 | 49.8 / 56.4 / 56.3% |
+| Neural, reanalyse | 78.2% | 80.0% | 44.6% | 23.5 | 47.7 / 52.9 / 43.9% |
+| Neural, reanalyse blended 0.5 | 92.9% | 93.9% | 42.6% | 12.3 | 47.7 / 54.7 / 53.3% |
+| Tree, no reanalyse (reference) | 95.5% | 96.3% | 83.0% | about 8 | 60.7 / 70.2 / 73.7% |
+| Tree, reanalyse | 88.6% | 90.1% | 78.4% | 11.1 | 60.7 / 61.9 / 61.3% |
+
+(Reference rows without margin for 3 steps and prior only; neural on the tree agent's data: 95.8%.)
+
+Reading:
+
+- Pure reanalyse hurts both models (neural 12 points, tree 6). Unnecessary escalations rise to
+  17% (neural) and 9% (tree) and the neural agent takes twice as many steps. This looks like the
+  known failure of bootstrapping from one's own search: the value of carrying on is a maximum over
+  noisy estimates, so it drifts upward with each round. Not verified directly.
+- Blending the search value half-and-half with the recorded outcome removes the damage and gives
+  the neural model +2.2 points with 4 steps (91.7 to 93.9), about half of the gap to what it reaches
+  on the tree agent's data (95.8). One seed; roughly two standard errors at best.
+- The relabelled prior is worse on its own in every run (neural 67 to 43-45%, tree 83 to 78%), and
+  gathering quality did not improve. The search still works on top of it because it only needs the
+  right action somewhere in the top three. The gain in the blended run therefore comes from the
+  value targets, not from the prior.
+
+So reanalyse is not the clean fix hoped for. Recorded outcomes need to stay in the value target, and
+relabelling the prior by search is doubtful. Follow-up running: blended on seeds 7 and 33 against a
+plain neural run, and the tree with blending.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
-2. Neural model: its value estimates and prior are trained on its own, weaker play. Try targets that
-   do not depend on how the gathering agent played (relabel them by search with the latest model).
+2. Neural model: value and prior targets depend on its own, weaker play. Reanalyse tried: pure
+   relabelling hurts, blended value targets give +2.2 points on one seed. Confirm across seeds; try
+   relabelling the value only and leaving the prior as gathered.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.
