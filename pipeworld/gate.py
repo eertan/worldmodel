@@ -4,8 +4,10 @@ current habits be worth?
     python -m pipeworld.gate results/gate.json [deadline_minutes]
 
 In the realistic regime (many sources, few incidents on each before its habits
-change), three models are fitted on identical data and run with three-step
-look-ahead on the same later cases. One is handed each source's true current
+change), four models are fitted on identical data and run with three-step
+prior-guided look-ahead on the same later cases. (Runs before the prior-guided
+planner existed used plain look-ahead with a beam of 6; their results are kept
+in results/gate_*.json.) One is handed each source's true current
 parameters, which no real agent could see. Its lead over the others is the
 most that memory could recover.
 """
@@ -24,6 +26,7 @@ from .robustness import paired
 from .world import N_HABITS, REALISTIC, World
 
 HABITS = tuple(range(bf.N_FEATURES, bf.N_FEATURES + N_HABITS))
+PRIOR_K = 3
 VARIANTS = (
     ("no source knowledge", HABITS + (bf.SOURCE, bf.KIND)),
     ("source identity only", HABITS),
@@ -39,7 +42,10 @@ def run_world(seed, knobs=REALISTIC, n_test=1000):
     held = collect(world.cases(3000), seed=99, privileged=True)
     test = world.cases(n_test)
     # The agent that gathers the training data cannot see the habits.
-    _, data = train(scripted, rounds, quiet=True, privileged=True, hidden=HABITS)
+    _, data = train(
+        scripted, rounds, quiet=True, privileged=True, hidden=HABITS,
+        choose=pl.lookahead(2, prior_k=PRIOR_K, explore=3, seed=seed),
+    )
     out = {"seed": seed, "variants": {}, "per_case_success": {}}
     for name, make in (("oracle", Oracle), ("runbook", Runbook)):
         outcomes = [run_episode(c, make())[0] for c in test]
@@ -50,7 +56,7 @@ def run_world(seed, knobs=REALISTIC, n_test=1000):
         model = OutcomeModel(hidden_features=hidden).fit(data)
         ll = result_log_loss(model, held)
         n = sum(v["n"] for v in ll.values())
-        outcomes = pl.run_agent(test, model, pl.lookahead(3, 6), batch=64, privileged=True)
+        outcomes = pl.run_agent(test, model, pl.lookahead(3, prior_k=PRIOR_K), batch=64, privileged=True)
         v = {"result_log_loss": sum(x["model"] * x["n"] for x in ll.values()) / n, **summarise(outcomes)}
         out["variants"][name] = v
         out["per_case_success"][name] = [int(o.success) for o in outcomes]
