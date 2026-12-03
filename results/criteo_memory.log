@@ -1,0 +1,14 @@
+rows 4118671 memory features 24
+test rows 1267999 of which campaigns first seen after the freeze 0
+click | frozen at day 14 | no memory {'log_loss': 0.5871, 'auc': 0.7144, 'days 21-25': 0.5906, 'days 26-30': 0.5837}
+click | frozen at day 14 | with memory {'log_loss': 0.5868, 'auc': 0.7148, 'days 21-25': 0.5901, 'days 26-30': 0.5834}
+   memory share of gain 0.122 top ['prev_click_rate', 'cat3', 'cat7', 'cat8', 'cat3_click_3d', 'campaign']
+click | retrained to day 21 | no memory {'log_loss': 0.5843, 'auc': 0.7181, 'days 21-25': 0.5875, 'days 26-30': 0.581}
+click | retrained to day 21 | with memory {'log_loss': 0.5839, 'auc': 0.7188, 'days 21-25': 0.587, 'days 26-30': 0.5807}
+   memory share of gain 0.114 top ['prev_click_rate', 'cat3', 'cat7', 'cat8', 'cat3_click_3d', 'campaign']
+conversion | frozen at day 14 | no memory {'log_loss': 0.1555, 'auc': 0.8325, 'days 21-25': 0.1552, 'days 26-30': 0.1558}
+conversion | frozen at day 14 | with memory {'log_loss': 0.1548, 'auc': 0.8338, 'days 21-25': 0.1546, 'days 26-30': 0.155}
+   memory share of gain 0.276 top ['cat3_conv_3d', 'cat1', 'cat3', 'cat7', 'campaign', 'cat4']
+conversion | retrained to day 21 | no memory {'log_loss': 0.1523, 'auc': 0.8411, 'days 21-25': 0.1516, 'days 26-30': 0.1529}
+conversion | retrained to day 21 | with memory {'log_loss': 0.152, 'auc': 0.8416, 'days 21-25': 0.1514, 'days 26-30': 0.1525}
+   memory share of gain 0.277 top ['cat3_conv_3d', 'cat1', 'cat3', 'cat7', 'campaign', 'tslc']

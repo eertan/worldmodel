@@ -974,12 +974,41 @@ Reading:
 Not a strong case for memory so far. Open: whether to look at a dataset with randomised actions and
 user histories (KuaiRand is the known one, short video rather than marketing) or stop here.
 
+## Criteo: the proper memory test (frozen model with and without looked-up recent facts)
+
+Correction to the section above: a user's own earlier impressions are state, not memory. That
+test measured the value of a longer view of the state. Memory is what is stored outside the model
+and carries facts from other cases, in particular facts newer than the training data.
+
+`journeys/criteo_memory.py`: model trained on days 3 to 13 and frozen, tested on days 21 to 30
+(1.27 million impressions). Memory is a store updated nightly: for each campaign, each value of
+two context features, and all traffic, the click and conversion rates and volume over the previous
+day and previous three days (24 features, built from all 16.5 million impressions). All variants
+have the user's own history. A model retrained to day 21 shows what staleness costs.
+
+| Target, log loss (AUC) | Frozen, no memory | Frozen, with memory | Retrained, no memory | Retrained, with memory |
+|---|---|---|---|---|
+| Click | 0.5871 (0.714) | 0.5868 (0.715) | 0.5843 (0.718) | 0.5839 (0.719) |
+| Conversion | 0.1555 (0.833) | 0.1548 (0.834) | 0.1523 (0.841) | 0.1520 (0.842) |
+
+- Memory lowers the frozen model's log loss by 0.05% (click) and 0.45% (conversion).
+- There is little to recover: retraining a week later improves it by only 0.5% (click) and 2.1%
+  (conversion), and part of that is the retrained model having about 60% more data. Memory recovers
+  roughly a tenth to a fifth of that gap.
+- The frozen model is no worse on days 26 to 30 than on days 21 to 25, so nothing is drifting over
+  this month. No campaign in the test period is new since the freeze.
+
+Conclusion: this data is close to stationary over its 30 days, so a frozen model stays current and
+memory has nothing to add. With pipeline triage that makes three tests in two domains where memory
+did not earn its place. What has not been tested, because no available data has it: fast change,
+entities that appear after training, or gaps of months between training and use.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
 2. ~~Close the neural model's gap on its own data~~ Stopped: gap of 3 to 5 points accepted, see above.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
-4. Memory test domain: Criteo attribution checked, history adds 1 to 3% to prediction. Decide whether
-   to try a dataset with randomised actions or stop.
+4. Memory: not supported in pipeline triage or Criteo data. Decide whether to stop the memory line
+   or check one dataset with randomised actions (KuaiRand).
 5. LLM baseline (deferred by decision).
 6. ~~Stronger model-free comparison~~ Done, see above.
