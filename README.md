@@ -41,6 +41,7 @@ used to argue for a deployment.
 | `pipeworld/neural.py` | Neural world model with a learned latent state, trained on multi-step rollouts |
 | `pipeworld/compare_models.py` | Tree model against neural model through the same planner |
 | `pipeworld/sweep.py` | Both models with the prior-guided planner across seeds and harder worlds |
+| `pipeworld/modelfree.py` | Model-free comparison: batch Q-learning on the same data, no look-ahead |
 | `pipeworld/ablation.py`, `pipeworld/gate.py` | What knowledge of a source's habits is worth |
 
 Properties the later phases rely on:

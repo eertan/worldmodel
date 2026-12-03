@@ -883,10 +883,64 @@ and not enough: stopping margin, longer and larger training, regularisation, rea
 blended). The tree model with the prior-guided planner is the working system; the neural model is
 kept as the learned-transition variant (within 0.4 to 2.3 points of the tree on the same data).
 
+## Model-free comparison: Q-learning on the same data, no look-ahead
+
+Question: does the world model with look-ahead add anything over an agent that learns action
+values directly? `pipeworld/modelfree.py` is fitted Q iteration (batch Q-learning) with LightGBM:
+the target for (belief, action) is the best value available from the belief that followed, or the
+real outcome if the case ended there. Values of closing and escalating come from the same stop
+labels the world model uses. Same features, same 30,000 training cases, same rounds of own play.
+It acts greedily; it never predicts a result.
+
+Settings were chosen on 500 tuning cases of the default world, seed 7 (not test cases):
+
+| Variant | Success on tuning cases |
+|---|---|
+| Regression on case outcomes (0 passes), tree agent's data | 74.2% |
+| 3 / 6 / 10 passes, tree agent's data | 77.0 / 55.6 / 8.6% |
+| 6 passes, target mixed with the real outcome 50/50, 80/20, tree agent's data | 78.6 / 82.6% |
+| Next value only over the 3 most-intended actions, pure / 80/20, tree agent's data | 65.8 / 81.8% |
+| Own play, 80/20 | 83.0% |
+| Own play, 3 most-intended actions, pure / 80/20 | 75.8 / 77.0% |
+
+Pure Q iteration diverges: values inflate with each pass until the agent never stops and times out.
+Chosen: 6 passes, 80/20 mix, own play (`BLEND = 0.8`).
+
+Test cases (1,000 per world), differences paired on the same cases (`results/modelfree_*.json`):
+
+| World | Model-free, own play | Model-free, tree agent's data | Tree, prior only | Tree, 4 steps | Tree minus model-free |
+|---|---|---|---|---|---|
+| Default, seed 7 | 81.2% | 73.4% | 78.6% | 95.4% | +14.2 ± 1.2 |
+| Default, seed 21 | 82.5% | 47.0% | 83.0% | 96.3% | +13.8 ± 1.2 |
+| Default, seed 33 | 80.6% | 74.2% | 78.4% | 96.9% | +16.3 ± 1.2 |
+| 3x observation noise | 76.8% | 78.2% | 81.4% | 94.8% | +18.0 ± 1.3 |
+| Realistic (60 changing sources) | 85.5% | 62.8% | 87.1% | 92.6% | +7.1 ± 1.0 |
+| Realistic, 2-hour deadline | 48.7% | 44.9% | 62.9% | 72.8% | +24.1 ± 1.6 |
+
+(Model-free and tree with 4 steps both with margin 0.02; the margin changes model-free success by
+under 2 points. Runbook for reference: 77 to 79% default, 71 to 72% harder, 49.5% at 2 hours.)
+
+Reading:
+
+- Look-ahead over the world model beats model-free Q-learning by 7 to 24 points in every world,
+  6 to 15 standard errors. Model-free is a few points above the runbook and about level with the
+  tree's prior used without search.
+- The model-free agent's failures are unnecessary escalations (9 to 18%, 46% at the short
+  deadline) against 3 to 4% for the tree (18% at the short deadline). It is also faster per case
+  (about 100 against 115 to 125 minutes): it gives up early instead of working the case through.
+- Model-free learning from another agent's data is unreliable (47% on seed 21). The world model
+  does not have this problem: its result predictions are facts that do not depend on who gathered
+  them.
+
+Caveats: one model-free method (tree-based Q iteration), tuned with two short pilots on one seed;
+no deep or policy-gradient method tried. The world-model side had far more tuning effort. The gap
+is large relative to what more tuning plausibly gives, but that is a judgement, not a measurement.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
 2. ~~Close the neural model's gap on its own data~~ Stopped: gap of 3 to 5 points accepted, see above.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
-5. LLM baseline (deferred by decision), and a stronger model-free comparison.
+5. LLM baseline (deferred by decision).
+6. ~~Stronger model-free comparison~~ Done, see above.
