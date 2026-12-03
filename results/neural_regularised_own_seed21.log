@@ -1,0 +1,5 @@
+seed 21 neural, regularised: 2478 s, 353645 rows, good outcome while gathering, rounds 1/2/3: 0.508 / 0.411 / 0.558
+seed 21 neural, regularised 3 steps success 0.909 false 0.015 badesc 0.075 timeout 0.001 min 130 steps 7.4
+seed 21 neural, regularised 4 steps success 0.918 false 0.016 badesc 0.065 timeout 0.001 min 130 steps 7.7
+seed 21 neural, regularised prior only success 0.742 steps 10.2
+done

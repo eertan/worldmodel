@@ -863,11 +863,30 @@ harmful, blended is neutral on success for the neural model. It stays in the cod
 The one clear positive is the tree's prior (93.5% without any search), worth confirming if a fast
 search-free policy is wanted.
 
+## Regularised neural model on its own gathered data: no gain, neural gap accepted
+
+Default world, seed 21, `REGULARISED` preset, own gathering, margin 0.02, 1,000 test cases
+(41 minutes to train against about 11):
+
+| Run | 3 steps | 4 steps | Prior only | Steps per case | Good outcome while gathering, rounds 1/2/3 |
+|---|---|---|---|---|---|
+| Neural, plain | 91.6% | 91.7% | 67.3% | about 12 to 14 | 49.8 / 56.4 / 56.3% |
+| Neural, regularised | 90.9% | 91.8% | 74.2% | 7.7 | 50.8 / 41.1 / 55.8% |
+| Tree | 95.5% | 96.3% | 83.0% | about 8 | 60.7 / 70.2 / 73.7% |
+
+Success is unchanged and 4.5 points behind the tree (standard error about 0.9). The regularised model
+takes far fewer steps and has a better prior, but gathers no better. Not run on other seeds: the
+agreed rule was to move on if this did not match the tree.
+
+**Decision.** The neural gap on its own data stands at 3 to 5 points in the default world. Tried
+and not enough: stopping margin, longer and larger training, regularisation, reanalyse (pure and
+blended). The tree model with the prior-guided planner is the working system; the neural model is
+kept as the learned-transition variant (within 0.4 to 2.3 points of the tree on the same data).
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
-2. Neural model on its own data is still 3 to 5 points behind the tree. Reanalyse did not fix it
-   (see above). Untried: the regularised preset with the neural model's own gathering.
+2. ~~Close the neural model's gap on its own data~~ Stopped: gap of 3 to 5 points accepted, see above.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
 4. Choose the domain for the memory test (consumer journeys is the candidate).
 5. LLM baseline (deferred by decision), and a stronger model-free comparison.
