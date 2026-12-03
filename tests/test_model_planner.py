@@ -150,3 +150,18 @@ def test_reanalyse_relabels_targets_and_leaves_facts_alone(setup):
     assert out["on_policy"].all() and out["ret"].shape == small["ret"].shape
     assert out["ret"].max() <= bf.U_RESOLVED + 1e-6 and out["ret"].min() >= bf.U_FALSE_RESOLUTION - bf.TIME_WEIGHT - 1e-6
     assert set(np.unique(out["planned"])) <= set(range(bf.N_ACT))
+
+
+def test_fitted_q_learns_action_values_without_a_result_model(setup):
+    from pipeworld.modelfree import FittedQ, greedy, next_row
+
+    world, data, _ = setup
+    nxt = next_row(np.array([0, 1, 0, 1, 1]))
+    assert list(nxt) == [2, 3, -1, 4, -1]
+    small = {k: v[:6000] for k, v in data.items()}
+    cases = world.cases(20)
+    model = FittedQ(cases[0].deadline, iterations=1).fit(small)
+    Q = model.q_direct(small["B"][:50])
+    assert Q.shape == (50, bf.N_ACT) and np.isfinite(Q).all()
+    outcomes = pl.run_agent(cases, model, greedy(0.02))
+    assert all(o is not None for o in outcomes)
