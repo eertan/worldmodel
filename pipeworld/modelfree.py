@@ -42,10 +42,13 @@ def next_row(episode):
 
 
 class FittedQ:
-    def __init__(self, deadline, iterations=6, blend=1.0, hidden_features=()):
+    def __init__(self, deadline, iterations=6, blend=1.0, support_k=None, hidden_features=()):
         """`blend` below 1 mixes each bootstrapped target with the recorded
-        outcome of that case. `iterations=0` is plain regression on outcomes."""
-        self.deadline, self.iterations, self.blend = deadline, iterations, blend
+        outcome of that case. `iterations=0` is plain regression on outcomes.
+        With `support_k`, the best next value is taken only over the `support_k`
+        working actions that the recorded agents most often intended in that
+        situation, so the target cannot rest on actions the data barely covers."""
+        self.deadline, self.iterations, self.blend, self.support_k = deadline, iterations, blend, support_k
         self.hidden = list(hidden_features)
 
     def _see(self, B):
@@ -67,9 +70,15 @@ class FittedQ:
         self.q_model = fit(ret[rows])
         after = B[nxt[~ended]]
         stop_after = np.maximum(*pl.stop_values(self, after, self.deadline))
+        barred = 0.0
+        if self.support_k and self.iterations:
+            on = data["on_policy"].astype(bool)
+            intended = _train(B[on], data["planned"][on], "multiclass", bf.N_ACT).predict(after)[:, _WORKING]
+            cutoff = np.partition(intended, -self.support_k, axis=1)[:, -self.support_k]
+            barred = np.where(intended >= cutoff[:, None], 0.0, -np.inf)
         for _ in range(self.iterations):
             target = ret[rows].copy()
-            best = np.maximum(stop_after, self._working(after).max(axis=1))
+            best = np.maximum(stop_after, (self._working(after) + barred).max(axis=1))
             target[~ended] = self.blend * best + (1 - self.blend) * target[~ended]
             self.q_model = fit(target)
         return self
