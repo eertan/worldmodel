@@ -936,11 +936,50 @@ Caveats: one model-free method (tree-based Q iteration), tuned with two short pi
 no deep or policy-gradient method tried. The world-model side had far more tuning effort. The gap
 is large relative to what more tuning plausibly gives, but that is a judgement, not a measurement.
 
+## Memory test in a new domain: first look at Criteo attribution data
+
+Candidate domain: consumer journeys, where a user's history should be most of the information.
+Dataset checked: Criteo Attribution Modeling for Bidding (Hugging Face `criteo/criteo-attribution-dataset`,
+653 MB, licence CC BY-NC-SA 4.0: research use only, not for a product). Not stored in the repository.
+Scripts: `journeys/criteo_profile.py`, `journeys/criteo_gate.py`.
+
+Profile: 16.5 million ad impressions over 30 days, 6.1 million users, 675 campaigns, about 436,000
+conversions, click rate 36% (the sample is enriched). Half of users appear once; 81% of impressions
+belong to users with at least 2, 47% with at least 5, 24% with at least 10. Click rate rises from
+23% for users with no earlier click to 56% with three or more.
+
+Gate (prediction only): a quarter of users, train before day 21 (2.85 million rows), test after
+(1.27 million). LightGBM on the impression's context (campaign, nine anonymised categorical
+features, hour, weekday) with and without features of the user's own history up to that moment
+(counts, earlier click rate, recency, same-campaign counts, known conversions).
+
+| Target | Context only | Context + user history | History only | Constant |
+|---|---|---|---|---|
+| Click, log loss (AUC) | 0.6017 (0.692) | 0.5842 (0.718) | 0.6080 (0.671) | 0.6580 |
+| Conversion, log loss (AUC) | 0.1539 (0.837) | 0.1522 (0.841) | 0.1849 (0.681) | 0.1953 |
+
+Log loss with history, by number of earlier impressions (0 / 1-2 / 3-9 / 10+): click 0.3 / 1.4 /
+4.3 / 7.4% lower; conversion 0.4 / 0.5 / 1.0 / 2.0% lower. Overall 2.9% (click) and 1.0% (conversion).
+
+Reading:
+
+- History helps prediction, more the longer it is, but modestly: about 3% for clicks, 1% for
+  conversions. That is smaller than the 8 to 12% seen in pipeline triage, where it did not change
+  decisions.
+- The context already predicts well, conversions especially (AUC 0.84). The anonymised features
+  probably encode user state, so this is not a domain where history is the only information.
+- This is logged data with an unknown, non-random ad policy. Decisions cannot be evaluated on it
+  directly; that would need a simulator fitted to it or a dataset with randomised actions.
+
+Not a strong case for memory so far. Open: whether to look at a dataset with randomised actions and
+user histories (KuaiRand is the known one, short video rather than marketing) or stop here.
+
 ## Next
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
 2. ~~Close the neural model's gap on its own data~~ Stopped: gap of 3 to 5 points accepted, see above.
 3. ~~Rerun the memory gate on the new planner~~ Done: same answer, memory is not built here.
-4. Choose the domain for the memory test (consumer journeys is the candidate).
+4. Memory test domain: Criteo attribution checked, history adds 1 to 3% to prediction. Decide whether
+   to try a dataset with randomised actions or stop.
 5. LLM baseline (deferred by decision).
 6. ~~Stronger model-free comparison~~ Done, see above.

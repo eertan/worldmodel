@@ -1,0 +1,21 @@
+rows 4118671 users 1537542
+cardinalities {'cat1': 9, 'cat2': 67, 'cat3': 1809, 'cat4': 19, 'cat5': 51, 'cat6': 30, 'cat7': 36507, 'cat8': 11, 'cat9': 30, 'campaign': 675}
+train 2850672 test 1267999
+click context only {'log_loss': 0.6017485682268846, 'auc': 0.6917332378115485}
+click context + user history {'log_loss': 0.5841539648242764, 'auc': 0.718371027743198}
+   top gain [('prev_click_rate', np.float64(0.282)), ('cat3', np.float64(0.18)), ('campaign', np.float64(0.112)), ('cat7', np.float64(0.093)), ('cat8', np.float64(0.072)), ('cat6', np.float64(0.051)), ('prev_clicks_campaign', np.float64(0.043)), ('prev_click', np.float64(0.038))]
+click user history only {'log_loss': 0.6079694437909585, 'auc': 0.6706195971294114}
+click constant 0.658011098638694
+  click earlier impressions 0-0: n 337256 rate 0.338 log loss context 0.6080 with history 0.6060 (0.3% lower) auc 0.653 -> 0.655
+  click earlier impressions 1-2: n 346054 rate 0.336 log loss context 0.5948 with history 0.5866 (1.4% lower) auc 0.674 -> 0.690
+  click earlier impressions 3-9: n 384825 rate 0.367 log loss context 0.5989 with history 0.5734 (4.3% lower) auc 0.697 -> 0.736
+  click earlier impressions 10-1000000000: n 199864 rate 0.474 log loss context 0.6087 with history 0.5638 (7.4% lower) auc 0.732 -> 0.779
+conversion context only {'log_loss': 0.1538515590459268, 'auc': 0.8370556274776064}
+conversion context + user history {'log_loss': 0.15224237880599742, 'auc': 0.8410556103063631}
+   top gain [('cat1', np.float64(0.356)), ('cat3', np.float64(0.206)), ('cat7', np.float64(0.106)), ('campaign', np.float64(0.077)), ('cat4', np.float64(0.064)), ('prev_click_rate', np.float64(0.051)), ('tslc', np.float64(0.038)), ('prev_clicks', np.float64(0.02))]
+conversion user history only {'log_loss': 0.18490259051991775, 'auc': 0.6809184151298522}
+conversion constant 0.19529836608268072
+  conversion earlier impressions 0-0: n 337256 rate 0.027 log loss context 0.1053 with history 0.1049 (0.4% lower) auc 0.815 -> 0.818
+  conversion earlier impressions 1-2: n 346054 rate 0.035 log loss context 0.1265 with history 0.1259 (0.5% lower) auc 0.808 -> 0.809
+  conversion earlier impressions 3-9: n 384825 rate 0.051 log loss context 0.1655 with history 0.1638 (1.0% lower) auc 0.820 -> 0.824
+  conversion earlier impressions 10-1000000000: n 199864 rate 0.105 log loss context 0.2607 with history 0.2555 (2.0% lower) auc 0.834 -> 0.843
