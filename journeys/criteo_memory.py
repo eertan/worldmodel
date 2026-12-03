@@ -79,7 +79,8 @@ for target in ("click", "conversion"):
             p = m.predict(te[feats])
             r = {"log_loss": log_loss(y, p), "auc": roc_auc_score(y, p)}
             for name, rows in (("days 21-25", (te.day <= 25).values), ("days 26-30", (te.day > 25).values), ("new campaigns", te.new_campaign.values)):
-                r[name] = log_loss(y[rows], p[rows], labels=[0, 1])
+                if rows.any():
+                    r[name] = log_loss(y[rows], p[rows], labels=[0, 1])
             res[f"{target} | {when} | {what}"] = r
             print(target, "|", when, "|", what, {k: round(v, 4) for k, v in r.items()}, flush=True)
             if what == "with memory":
