@@ -30,6 +30,7 @@ from .sweep import GATHER, GROUPS, MARGIN, N_TEST, PRIOR_K
 from .world import World
 
 _WORKING = np.array([int(a) for a in bf.WORKING])
+BLEND = 0.8  # chosen on 500 tuning cases of the default world, seed 7; see docs/PROGRESS.md
 
 
 def next_row(episode):
@@ -144,7 +145,7 @@ def run_world(label, seed, knobs):
             f"{s['minutes']:.0f} min  {s['steps']:.1f} steps"
         )
 
-    make = lambda: FittedQ(deadline, hidden_features=hidden)
+    make = lambda: FittedQ(deadline, blend=BLEND, hidden_features=hidden)
     own, _ = train(scripted, rounds, quiet=True, make_model=make, choose=greedy())
     record("model-free, own play", pl.run_agent(test, own, greedy(), batch=64))
     record("model-free, own play, margin", pl.run_agent(test, own, greedy(MARGIN), batch=64))
