@@ -1003,7 +1003,16 @@ memory has nothing to add. With pipeline triage that makes three tests in two do
 did not earn its place. What has not been tested, because no available data has it: fast change,
 entities that appear after training, or gaps of months between training and use.
 
-## Next
+## Project on hold (3 December 2026)
+
+Paused by decision. Look-ahead over a world model held up (tree model 95 to 97%, against 77 to 79%
+for the runbook and 81 to 83% for Q-learning). The two assumptions that made the proposal
+distinctive did not: memory added nothing measurable in pipeline triage or on Criteo data, and the
+learned latent model stayed 3 to 5 points behind the tree model with an exact state update. The LLM
+baseline was not run. A summary with possible reasons and restart conditions was written as a
+separate document (not in this repository).
+
+## Next (not scheduled while on hold)
 
 1. ~~Repeat the new planner across seeds and settings~~ Done, see the sweep section.
 2. ~~Close the neural model's gap on its own data~~ Stopped: gap of 3 to 5 points accepted, see above.

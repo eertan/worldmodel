@@ -1,5 +1,7 @@
 # worldmodel
 
+> **Status: on hold since 3 December 2026.** See the last sections of `docs/PROGRESS.md`.
+
 Research code for [`World_Models_and_Graph_Memory_Research_Proposal.md`](World_Models_and_Graph_Memory_Research_Proposal.md):
 a world model with multi-step look-ahead and a graph-backed memory for agents in a narrow domain.
 
